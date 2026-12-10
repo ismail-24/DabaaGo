@@ -1,0 +1,241 @@
+package com.example.data
+
+import com.example.model.BatchRunStatus
+import com.example.model.DeliveryZone
+import com.example.model.HandoffMode
+import com.example.model.MerchantCategory
+import com.example.model.OwnershipType
+
+object DabaaSeedCatalog {
+
+    val zones: List<DeliveryZone> = listOf(
+        DeliveryZone(
+            id = "dabaa_center",
+            nameAr = "وسط مدينة الضبعة",
+            nameEn = "El Dabaa City Center",
+            nameRu = "Центр Эль-Дабаа",
+            distanceLabel = "1–4 km",
+            deliveryFeeEgp = 25.0,
+            driverPayoutEgp = 22.0,
+            defaultHandoffMode = HandoffMode.DOORSTEP,
+            accessNoteAr = "توصيل مباشر لباب المنزل أو المحل (منطقة مفتوحة)",
+            accessNoteEn = "Direct doorstep delivery (open city zone)",
+            accessNoteRu = "Прямая доставка до двери (открытая зона города)"
+        ),
+        DeliveryZone(
+            id = "new_residential",
+            nameAr = "المدينة السكنية الجديدة",
+            nameEn = "New Residential City",
+            nameRu = "Новый жилой город",
+            distanceLabel = "4–8 km",
+            deliveryFeeEgp = 30.0,
+            driverPayoutEgp = 25.0,
+            defaultHandoffMode = HandoffMode.DOORSTEP,
+            accessNoteAr = "دخول عبر تصريح تجاري أو التسليم عند البوابة",
+            accessNoteEn = "Commercial permit access or gate drop-off",
+            accessNoteRu = "Пропуск для курьеров или передача у КПП"
+        ),
+        DeliveryZone(
+            id = "npp_housing_gate",
+            nameAr = "سكن المشروع / البوابات",
+            nameEn = "Project Housing Gates",
+            nameRu = "КПП жилого сектора АЭС",
+            distanceLabel = "6–12 km",
+            deliveryFeeEgp = 35.0,
+            driverPayoutEgp = 28.0,
+            defaultHandoffMode = HandoffMode.GATE_HANDOFF,
+            accessNoteAr = "يلزم تصريح ساري أو استلام مباشر عند البوابة المحددة",
+            accessNoteEn = "Requires valid permit or designated gate handoff",
+            accessNoteRu = "Требуется пропуск или встреча у назначенного КПП"
+        ),
+        DeliveryZone(
+            id = "sidi_abdel_rahman",
+            nameAr = "سيدي عبد الرحمن (ك 136)",
+            nameEn = "Sidi Abdel Rahman (Km 136)",
+            nameRu = "Сиди Абдель Рахман (136 км)",
+            distanceLabel = "34 km",
+            deliveryFeeEgp = 55.0,
+            driverPayoutEgp = 45.0,
+            defaultHandoffMode = HandoffMode.FATHALLA_BATCH,
+            accessNoteAr = "توصيل مجمّع مجدول من فتح الله (توفير ~70% من تكلفة المشوار)",
+            accessNoteEn = "Scheduled batched run from Fathalla (~70% lower fee)",
+            accessNoteRu = "Сборный рейс из Fathalla (экономия ~70% доставки)"
+        )
+    )
+
+    fun zoneById(zoneId: String): DeliveryZone =
+        zones.firstOrNull { it.id == zoneId } ?: zones.first()
+
+    data class SeedMerchant(
+        val id: String,
+        val nameAr: String,
+        val nameEn: String,
+        val nameRu: String,
+        val category: MerchantCategory,
+        val ownershipType: OwnershipType,
+        val zoneId: String,
+        val prepMinutes: Long,
+        val commissionRate: Double,
+        val openForOrders: Boolean,
+        val multilingualMenu: Boolean,
+        val rating: Double
+    )
+
+    data class SeedMenuItem(
+        val id: String,
+        val merchantId: String,
+        val nameAr: String,
+        val nameEn: String,
+        val nameRu: String,
+        val priceEgp: Double,
+        val unitLabel: String
+    )
+
+    data class SeedBatchRun(
+        val id: String,
+        val title: String,
+        val departureWindow: String,
+        val branchLocation: String,
+        val maxSlots: Long,
+        val bookedSlots: Long,
+        val deliveryFeePerOrderEgp: Double,
+        val tripCostEgp: Double,
+        val status: BatchRunStatus
+    )
+
+    val merchants = listOf(
+        SeedMerchant(
+            id = "m_dabaa_grill",
+            nameAr = "مشويات ومطعم الضبعة",
+            nameEn = "El Dabaa Grill House",
+            nameRu = "Гриль-хаус Эль-Дабаа",
+            category = MerchantCategory.RESTAURANT,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "dabaa_center",
+            prepMinutes = 25L,
+            commissionRate = 0.12,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.7
+        ),
+        SeedMerchant(
+            id = "m_fathalla_km136",
+            nameAr = "فتح الله ماركت (رحلة سيدي عبد الرحمن)",
+            nameEn = "Fathalla Market (Km 136 Batch)",
+            nameRu = "Fathalla Маркет (рейс 136 км)",
+            category = MerchantCategory.FATHALLA_BATCH,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "sidi_abdel_rahman",
+            prepMinutes = 90L,
+            commissionRate = 0.05,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.9
+        ),
+        SeedMerchant(
+            id = "m_coastal_mart",
+            nameAr = "سوبر ماركت الساحل (مستقل)",
+            nameEn = "Al Sahel Mini-Mart",
+            nameRu = "Супермаркет Аль-Сахель",
+            category = MerchantCategory.SUPERMARKET,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "new_residential",
+            prepMinutes = 15L,
+            commissionRate = 0.08,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.6
+        ),
+        SeedMerchant(
+            id = "m_noor_pharmacy",
+            nameAr = "صيدلية النور الضبعة",
+            nameEn = "Al Noor Pharmacy",
+            nameRu = "Аптека Аль-Нур",
+            category = MerchantCategory.PHARMACY,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "dabaa_center",
+            prepMinutes = 12L,
+            commissionRate = 0.08,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.8
+        ),
+        SeedMerchant(
+            id = "m_baraka_bakery",
+            nameAr = "مخبز ومياه البركة",
+            nameEn = "Al Baraka Bakery & Water",
+            nameRu = "Пекарня и вода Аль-Барака",
+            category = MerchantCategory.BAKERY_WATER,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "dabaa_center",
+            prepMinutes = 15L,
+            commissionRate = 0.10,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.5
+        ),
+        SeedMerchant(
+            id = "m_atom_garden_pilot",
+            nameAr = "أتوم جاردن (بانتظار موافقة الإدارة)",
+            nameEn = "Atom Garden (Approval Pending)",
+            nameRu = "Atom Garden (ожидает согласования)",
+            category = MerchantCategory.RESTAURANT,
+            ownershipType = OwnershipType.REQUIRES_APPROVAL,
+            zoneId = "npp_housing_gate",
+            prepMinutes = 30L,
+            commissionRate = 0.10,
+            openForOrders = false,
+            multilingualMenu = true,
+            rating = 4.8
+        )
+    )
+
+    val menuItems = listOf(
+        // El Dabaa Grill
+        SeedMenuItem("i_grill_1", "m_dabaa_grill", "نصف فرخة مشوية + أرز", "Half Grilled Chicken + Rice", "Половина курицы-гриль + рис", 195.0, "وجبة / meal"),
+        SeedMenuItem("i_grill_2", "m_dabaa_grill", "كفتة مشوية ربع كيلو", "Grilled Kofta 250g", "Люля-кебаб 250г", 180.0, "250g"),
+        SeedMenuItem("i_grill_3", "m_dabaa_grill", "ساندوتش شاورما سوري", "Syrian Shawarma Wrap", "Шаурма по-сирийски", 85.0, "قطعة / pc"),
+        // Fathalla Market Km 136
+        SeedMenuItem("i_fath_1", "m_fathalla_km136", "كرتونة مياه معدنية (12×1.5 لتر)", "Mineral Water Case (12x1.5L)", "Упаковка воды (12×1.5л)", 115.0, "كرتونة / case"),
+        SeedMenuItem("i_fath_2", "m_fathalla_km136", "باقة بقالة أسبوعية (جبن + ألبان + زبدة)", "Weekly Dairy & Cheese Pack", "Набор: сыр, молоко, масло", 340.0, "باقة / pack"),
+        SeedMenuItem("i_fath_3", "m_fathalla_km136", "لحوم مجمدة/طازجة + خضروات مشكلة", "Meat & Fresh Produce Basket", "Мясо и свежие овощи", 480.0, "سلة / basket"),
+        SeedMenuItem("i_fath_4", "m_fathalla_km136", "قهوة + شاي + سناكس مستوردة", "Coffee, Tea & Imported Snacks", "Кофе, чай и снеки", 260.0, "باقة / pack"),
+        // Coastal Mart
+        SeedMenuItem("i_mart_1", "m_coastal_mart", "جالون مياه شرب 18.9 لتر", "Drinking Water Gallon 18.9L", "Бутыль воды 18.9л", 65.0, "جالون / gal"),
+        SeedMenuItem("i_mart_2", "m_coastal_mart", "لبن + زبادي + بيض (كرتونة)", "Milk, Yogurt & Egg Carton", "Молоко, йогурт, яйца", 215.0, "مجموعة / set"),
+        SeedMenuItem("i_mart_3", "m_coastal_mart", "فاكهة وخضار طازج (3 كيلو)", "Fresh Fruit & Veg Mix (3kg)", "Свежие овощи и фрукты 3кг", 150.0, "3 kg"),
+        // Al Noor Pharmacy
+        SeedMenuItem("i_phar_1", "m_noor_pharmacy", "فيتامينات ومعزز مناعة", "Daily Multivitamins & Zinc", "Витамины и цинк", 185.0, "عبوة / box"),
+        SeedMenuItem("i_phar_2", "m_noor_pharmacy", "مسكن وخافض حرارة + شرائط طبية", "Pain Relief & First Aid Kit", "Обезболивающее и аптечка", 120.0, "عبوة / box"),
+        // Al Baraka Bakery & Water
+        SeedMenuItem("i_bak_1", "m_baraka_bakery", "تشكيلة مخبوزات وفينو طازج", "Fresh Bread & Rolls Assortment", "Свежий хлеб и выпечка", 75.0, "كيس / bag"),
+        SeedMenuItem("i_bak_2", "m_baraka_bakery", "6 زجاجات مياه كبيرة 1.5 لتر", "6x Large Water Bottles 1.5L", "6 бутылок воды по 1.5л", 60.0, "6 pcs"),
+        // Atom Garden (Disabled until formally approved)
+        SeedMenuItem("i_atom_1", "m_atom_garden_pilot", "وجبة غداء ساخنة (بانتظار التفعيل)", "Hot Lunch Meal (Pending Approval)", "Горячий обед (ожидает)", 210.0, "وجبة / meal")
+    )
+
+    val batchRuns = listOf(
+        SeedBatchRun(
+            id = "run_afternoon_14",
+            title = "رحلة فتح الله — الظهيرة | 14:00",
+            departureWindow = "14:00",
+            branchLocation = "Fathalla Km 136 - Sidi Abdel Rahman",
+            maxSlots = 8L,
+            bookedSlots = 3L,
+            deliveryFeePerOrderEgp = 55.0,
+            tripCostEgp = 250.0,
+            status = BatchRunStatus.OPEN
+        ),
+        SeedBatchRun(
+            id = "run_evening_20",
+            title = "رحلة فتح الله — المساء | 20:00",
+            departureWindow = "20:00",
+            branchLocation = "Fathalla Km 136 - Sidi Abdel Rahman",
+            maxSlots = 8L,
+            bookedSlots = 1L,
+            deliveryFeePerOrderEgp = 55.0,
+            tripCostEgp = 250.0,
+            status = BatchRunStatus.OPEN
+        )
+    )
+}

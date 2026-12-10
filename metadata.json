@@ -1,0 +1,6 @@
+{
+  "name": "DabaaGo",
+  "description": "منصة التوصيل والتجارة المحلية الذكية لمدينة الضبعة والمدينة السكنية الجديدة ورحلات فتح الله المجمعة",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

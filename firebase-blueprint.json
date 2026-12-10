@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences, active localization language, default El Dabaa zone, and workspace role",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "language": { "type": "string", "enum": ["AR", "EN", "RU"], "description": "Selected app language" },
+        "defaultZoneId": { "type": "string", "description": "Selected El Dabaa delivery zone ID" },
+        "preferredRole": { "type": "string", "enum": ["CUSTOMER", "MERCHANT", "DRIVER", "ADMIN"], "description": "Active workspace role" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "language", "defaultZoneId", "preferredRole", "createdAt", "updatedAt"]
+    },
+    "Merchant": {
+      "title": "Merchant",
+      "description": "Local El Dabaa or Sidi Abdel Rahman merchant profile and operational settings",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameRu": { "type": "string" },
+        "category": { "type": "string", "enum": ["RESTAURANT", "SUPERMARKET", "PHARMACY", "BAKERY_WATER", "FATHALLA_BATCH"] },
+        "ownershipType": { "type": "string", "enum": ["INDEPENDENT", "REQUIRES_APPROVAL"] },
+        "zoneId": { "type": "string" },
+        "prepMinutes": { "type": "integer" },
+        "commissionRate": { "type": "number" },
+        "openForOrders": { "type": "boolean" },
+        "multilingualMenu": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "nameAr", "nameEn", "nameRu", "category", "ownershipType", "zoneId", "prepMinutes", "commissionRate", "openForOrders", "multilingualMenu", "rating", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Localized product or meal item belonging to a merchant",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "merchantId": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameRu": { "type": "string" },
+        "priceEgp": { "type": "number" },
+        "unitLabel": { "type": "string" },
+        "available": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "merchantId", "nameAr", "nameEn", "nameRu", "priceEgp", "unitLabel", "available", "createdAt", "updatedAt"]
+    },
+    "DeliveryOrder": {
+      "title": "DeliveryOrder",
+      "description": "Customer order tracked across customer, merchant, driver, and unit economics analytics",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "merchantId": { "type": "string" },
+        "merchantName": { "type": "string" },
+        "zoneId": { "type": "string" },
+        "zoneName": { "type": "string" },
+        "handoffMode": { "type": "string", "enum": ["DOORSTEP", "GATE_HANDOFF", "FATHALLA_BATCH"] },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "INSTAPAY", "WALLET"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "PICKED_UP", "DELIVERED", "CANCELLED"] },
+        "itemsSummary": { "type": "string" },
+        "itemCount": { "type": "integer" },
+        "subtotalEgp": { "type": "number" },
+        "deliveryFeeEgp": { "type": "number" },
+        "serviceFeeEgp": { "type": "number" },
+        "commissionEgp": { "type": "number" },
+        "driverPayoutEgp": { "type": "number" },
+        "totalCustomerEgp": { "type": "number" },
+        "customerNotes": { "type": "string" },
+        "batchRunId": { "type": "string" },
+        "ratingStars": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "merchantId", "merchantName", "zoneId", "zoneName", "handoffMode", "paymentMethod", "status", "itemsSummary", "itemCount", "subtotalEgp", "deliveryFeeEgp", "serviceFeeEgp", "commissionEgp", "driverPayoutEgp", "totalCustomerEgp", "customerNotes", "batchRunId", "ratingStars", "createdAt", "updatedAt"]
+    },
+    "FathallaBatchRun": {
+      "title": "FathallaBatchRun",
+      "description": "Scheduled group delivery run to Fathalla Market Km 136 Sidi Abdel Rahman",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "departureWindow": { "type": "string" },
+        "branchLocation": { "type": "string" },
+        "maxSlots": { "type": "integer" },
+        "bookedSlots": { "type": "integer" },
+        "deliveryFeePerOrderEgp": { "type": "number" },
+        "tripCostEgp": { "type": "number" },
+        "status": { "type": "string", "enum": ["OPEN", "DEPARTED", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "departureWindow", "branchLocation", "maxSlots", "bookedSlots", "deliveryFeePerOrderEgp", "tripCostEgp", "status", "createdAt", "updatedAt"]
+    },
+    "FinanceModelConfig": {
+      "title": "FinanceModelConfig",
+      "description": "Configurable unit economics & break-even assumptions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "scenarioName": { "type": "string" },
+        "avgOrderValueEgp": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "deliveryFeeEgp": { "type": "number" },
+        "serviceFeeEgp": { "type": "number" },
+        "driverPayoutEgp": { "type": "number" },
+        "variableOverheadEgp": { "type": "number" },
+        "fixedMonthlyCostEgp": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "scenarioName", "avgOrderValueEgp", "commissionRate", "deliveryFeeEgp", "serviceFeeEgp", "driverPayoutEgp", "variableOverheadEgp", "fixedMonthlyCostEgp", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and settings"
+    },
+    "/users/{userId}/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "User-managed El Dabaa merchant catalog"
+    },
+    "/users/{userId}/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Localized product items linked to merchants"
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/DeliveryOrder" },
+      "description": "Orders synced across Customer, Merchant, Driver, and Admin workspaces"
+    },
+    "/users/{userId}/batchRuns/{runId}": {
+      "schema": { "$ref": "#/entities/FathallaBatchRun" },
+      "description": "Scheduled Fathalla Market Sidi Abdel Rahman batch runs"
+    },
+    "/users/{userId}/financeConfig/{configId}": {
+      "schema": { "$ref": "#/entities/FinanceModelConfig" },
+      "description": "Saved unit economics assumptions"
+    }
+  }
+}

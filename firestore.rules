@@ -1,0 +1,286 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'ismailtarek888@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity validators
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.language in ['AR', 'EN', 'RU'] &&
+             data.defaultZoneId is string && data.defaultZoneId.size() >= 1 && data.defaultZoneId.size() <= 64 &&
+             data.preferredRole in ['CUSTOMER', 'MERCHANT', 'DRIVER', 'ADMIN'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMerchant(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 80 &&
+             data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 80 &&
+             data.nameRu is string && data.nameRu.size() >= 1 && data.nameRu.size() <= 80 &&
+             data.category in ['RESTAURANT', 'SUPERMARKET', 'PHARMACY', 'BAKERY_WATER', 'FATHALLA_BATCH'] &&
+             data.ownershipType in ['INDEPENDENT', 'REQUIRES_APPROVAL'] &&
+             data.zoneId is string && data.zoneId.size() >= 1 && data.zoneId.size() <= 64 &&
+             data.prepMinutes is int && data.prepMinutes >= 1 && data.prepMinutes <= 180 &&
+             data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 0.35 &&
+             data.openForOrders is bool &&
+             data.multilingualMenu is bool &&
+             data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMenuItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidId(data.merchantId) &&
+             data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 100 &&
+             data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
+             data.nameRu is string && data.nameRu.size() >= 1 && data.nameRu.size() <= 100 &&
+             data.priceEgp is number && data.priceEgp >= 1 && data.priceEgp <= 100000 &&
+             data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 40 &&
+             data.available is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDeliveryOrder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidId(data.merchantId) &&
+             data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 100 &&
+             data.zoneId is string && data.zoneId.size() >= 1 && data.zoneId.size() <= 64 &&
+             data.zoneName is string && data.zoneName.size() >= 1 && data.zoneName.size() <= 100 &&
+             data.handoffMode in ['DOORSTEP', 'GATE_HANDOFF', 'FATHALLA_BATCH'] &&
+             data.paymentMethod in ['CASH', 'INSTAPAY', 'WALLET'] &&
+             data.status in ['PENDING', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP', 'DELIVERED', 'CANCELLED'] &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 600 &&
+             data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 100 &&
+             data.subtotalEgp is number && data.subtotalEgp >= 1 && data.subtotalEgp <= 100000 &&
+             data.deliveryFeeEgp is number && data.deliveryFeeEgp >= 0 && data.deliveryFeeEgp <= 2000 &&
+             data.serviceFeeEgp is number && data.serviceFeeEgp >= 0 && data.serviceFeeEgp <= 500 &&
+             data.commissionEgp is number && data.commissionEgp >= 0 && data.commissionEgp <= 10000 &&
+             data.driverPayoutEgp is number && data.driverPayoutEgp >= 0 && data.driverPayoutEgp <= 2000 &&
+             data.totalCustomerEgp is number && data.totalCustomerEgp >= 1 && data.totalCustomerEgp <= 100000 &&
+             data.customerNotes is string && data.customerNotes.size() <= 300 &&
+             data.batchRunId is string && data.batchRunId.size() <= 128 &&
+             data.ratingStars is int && data.ratingStars >= 0 && data.ratingStars <= 5 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBatchRun(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.departureWindow is string && data.departureWindow.size() >= 1 && data.departureWindow.size() <= 40 &&
+             data.branchLocation is string && data.branchLocation.size() >= 1 && data.branchLocation.size() <= 100 &&
+             data.maxSlots is int && data.maxSlots >= 1 && data.maxSlots <= 20 &&
+             data.bookedSlots is int && data.bookedSlots >= 0 && data.bookedSlots <= data.maxSlots &&
+             data.deliveryFeePerOrderEgp is number && data.deliveryFeePerOrderEgp >= 10 && data.deliveryFeePerOrderEgp <= 500 &&
+             data.tripCostEgp is number && data.tripCostEgp >= 50 && data.tripCostEgp <= 1500 &&
+             data.status in ['OPEN', 'DEPARTED', 'COMPLETED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFinanceConfig(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.scenarioName is string && data.scenarioName.size() >= 1 && data.scenarioName.size() <= 40 &&
+             data.avgOrderValueEgp is number && data.avgOrderValueEgp >= 50 && data.avgOrderValueEgp <= 5000 &&
+             data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 0.35 &&
+             data.deliveryFeeEgp is number && data.deliveryFeeEgp >= 0 && data.deliveryFeeEgp <= 500 &&
+             data.serviceFeeEgp is number && data.serviceFeeEgp >= 0 && data.serviceFeeEgp <= 100 &&
+             data.driverPayoutEgp is number && data.driverPayoutEgp >= 0 && data.driverPayoutEgp <= 500 &&
+             data.variableOverheadEgp is number && data.variableOverheadEgp >= 0 && data.variableOverheadEgp <= 100 &&
+             data.fixedMonthlyCostEgp is number && data.fixedMonthlyCostEgp >= 0 && data.fixedMonthlyCostEgp <= 500000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 4. User Profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'language', 'defaultZoneId', 'preferredRole', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'language', 'defaultZoneId', 'preferredRole', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'defaultZoneId', 'preferredRole', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // 5. Merchants
+      match /merchants/{merchantId} {
+        allow get: if isValidId(userId) && isValidId(merchantId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(merchantId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasAll(['userId', 'nameAr', 'nameEn', 'nameRu', 'category', 'ownershipType', 'zoneId', 'prepMinutes', 'commissionRate', 'openForOrders', 'multilingualMenu', 'rating', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'nameAr', 'nameEn', 'nameRu', 'category', 'ownershipType', 'zoneId', 'prepMinutes', 'commissionRate', 'openForOrders', 'multilingualMenu', 'rating', 'createdAt', 'updatedAt']) &&
+                         isValidMerchant(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(merchantId) &&
+                         isValidMerchant(incoming(), userId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           isAdmin() ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['openForOrders', 'prepMinutes', 'commissionRate', 'ownershipType', 'updatedAt'])
+                         );
+
+        allow delete: if isValidId(userId) && isValidId(merchantId) && (isOwner(userId) || isAdmin());
+      }
+
+      // 6. Menu Items
+      match /menuItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(itemId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasAll(['userId', 'merchantId', 'nameAr', 'nameEn', 'nameRu', 'priceEgp', 'unitLabel', 'available', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'merchantId', 'nameAr', 'nameEn', 'nameRu', 'priceEgp', 'unitLabel', 'available', 'createdAt', 'updatedAt']) &&
+                         isValidMenuItem(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/merchants/$(incoming().merchantId));
+
+        allow update: if isValidId(userId) && isValidId(itemId) &&
+                         isValidMenuItem(incoming(), userId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().merchantId == existing().merchantId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           isAdmin() ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['nameAr', 'nameEn', 'nameRu', 'priceEgp', 'unitLabel', 'available', 'updatedAt'])
+                         );
+
+        allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+      }
+
+      // 7. Orders
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(orderId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasAll(['userId', 'merchantId', 'merchantName', 'zoneId', 'zoneName', 'handoffMode', 'paymentMethod', 'status', 'itemsSummary', 'itemCount', 'subtotalEgp', 'deliveryFeeEgp', 'serviceFeeEgp', 'commissionEgp', 'driverPayoutEgp', 'totalCustomerEgp', 'customerNotes', 'batchRunId', 'ratingStars', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'merchantId', 'merchantName', 'zoneId', 'zoneName', 'handoffMode', 'paymentMethod', 'status', 'itemsSummary', 'itemCount', 'subtotalEgp', 'deliveryFeeEgp', 'serviceFeeEgp', 'commissionEgp', 'driverPayoutEgp', 'totalCustomerEgp', 'customerNotes', 'batchRunId', 'ratingStars', 'createdAt', 'updatedAt']) &&
+                         incoming().status == 'PENDING' &&
+                         incoming().ratingStars == 0 &&
+                         isValidDeliveryOrder(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/merchants/$(incoming().merchantId)) &&
+                         (incoming().batchRunId == '' || exists(/databases/$(database)/documents/users/$(userId)/batchRuns/$(incoming().batchRunId)));
+
+        allow update: if isValidId(userId) && isValidId(orderId) &&
+                         isValidDeliveryOrder(incoming(), userId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().merchantId == existing().merchantId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           isAdmin() ||
+                           (
+                             !(existing().status in ['DELIVERED', 'CANCELLED']) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                           ) ||
+                           (
+                             existing().status == 'DELIVERED' &&
+                             incoming().status == 'DELIVERED' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['ratingStars', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isValidId(userId) && isValidId(orderId) && isAdmin();
+      }
+
+      // 8. Fathalla Scheduled Batch Runs
+      match /batchRuns/{runId} {
+        allow get: if isValidId(userId) && isValidId(runId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(runId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasAll(['userId', 'title', 'departureWindow', 'branchLocation', 'maxSlots', 'bookedSlots', 'deliveryFeePerOrderEgp', 'tripCostEgp', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'departureWindow', 'branchLocation', 'maxSlots', 'bookedSlots', 'deliveryFeePerOrderEgp', 'tripCostEgp', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidBatchRun(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(runId) &&
+                         isValidBatchRun(incoming(), userId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           isAdmin() ||
+                           (
+                             existing().status != 'COMPLETED' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['bookedSlots', 'status', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isValidId(userId) && isValidId(runId) && (isOwner(userId) || isAdmin());
+      }
+
+      // 9. Unit Economics & Finance Model Config
+      match /financeConfig/{configId} {
+        allow get: if isValidId(userId) && isValidId(configId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(configId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasAll(['userId', 'scenarioName', 'avgOrderValueEgp', 'commissionRate', 'deliveryFeeEgp', 'serviceFeeEgp', 'driverPayoutEgp', 'variableOverheadEgp', 'fixedMonthlyCostEgp', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'scenarioName', 'avgOrderValueEgp', 'commissionRate', 'deliveryFeeEgp', 'serviceFeeEgp', 'driverPayoutEgp', 'variableOverheadEgp', 'fixedMonthlyCostEgp', 'createdAt', 'updatedAt']) &&
+                         isValidFinanceConfig(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(configId) &&
+                         isValidFinanceConfig(incoming(), userId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['scenarioName', 'avgOrderValueEgp', 'commissionRate', 'deliveryFeeEgp', 'serviceFeeEgp', 'driverPayoutEgp', 'variableOverheadEgp', 'fixedMonthlyCostEgp', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(configId) && isAdmin();
+      }
+    }
+  }
+}
