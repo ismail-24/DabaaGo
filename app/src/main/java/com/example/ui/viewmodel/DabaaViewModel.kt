@@ -18,6 +18,8 @@ import com.example.model.Merchant
 import com.example.model.MerchantCategory
 import com.example.model.OrderStatus
 import com.example.model.PaymentMethod
+import com.example.model.ReviewTargetType
+import com.example.model.StoreReview
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.WorkspaceRole
@@ -40,7 +42,8 @@ data class MarketplaceSnapshot(
     val menuItems: List<MenuItem>,
     val orders: List<DeliveryOrder>,
     val batchRuns: List<FathallaBatchRun>,
-    val financeConfig: FinanceModelConfig
+    val financeConfig: FinanceModelConfig,
+    val reviews: List<StoreReview> = emptyList()
 )
 
 class DabaaViewModel(
@@ -74,6 +77,12 @@ class DabaaViewModel(
     private val _selectedBatchRun = MutableStateFlow<FathallaBatchRun?>(null)
     val selectedBatchRun: StateFlow<FathallaBatchRun?> = _selectedBatchRun.asStateFlow()
 
+    private val _isCartOpen = MutableStateFlow(false)
+    val isCartOpen: StateFlow<Boolean> = _isCartOpen.asStateFlow()
+
+    private val _trackedOrderId = MutableStateFlow<String?>(null)
+    val trackedOrderId: StateFlow<String?> = _trackedOrderId.asStateFlow()
+
     private val _uiMessage = MutableStateFlow<String?>(null)
     val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
 
@@ -88,7 +97,8 @@ class DabaaViewModel(
         repository.observeMenuItems(currentUserId),
         repository.observeOrders(currentUserId),
         repository.observeBatchRuns(currentUserId),
-        repository.observeFinanceConfig(currentUserId)
+        repository.observeFinanceConfig(currentUserId),
+        repository.observeReviews(currentUserId)
     ) { values ->
         val profile = values[0] as UserProfile?
         @Suppress("UNCHECKED_CAST")
@@ -100,6 +110,8 @@ class DabaaViewModel(
         @Suppress("UNCHECKED_CAST")
         val batchRuns = values[4] as List<FathallaBatchRun>
         val financeConfig = (values[5] as FinanceModelConfig?) ?: FinanceModelConfig(userId = currentUserId)
+        @Suppress("UNCHECKED_CAST")
+        val reviews = values[6] as List<StoreReview>
 
         if (profile != null && !syncedProfilePrefs) {
             syncedProfilePrefs = true
@@ -114,7 +126,8 @@ class DabaaViewModel(
             menuItems = menuItems,
             orders = orders,
             batchRuns = batchRuns.sortedBy { it.departureWindow },
-            financeConfig = financeConfig
+            financeConfig = financeConfig,
+            reviews = reviews
         )
     }
         .toUiStateFlow("marketplace")
@@ -227,6 +240,22 @@ class DabaaViewModel(
         _selectedBatchRun.value = run
     }
 
+    fun openCart() {
+        _isCartOpen.value = true
+    }
+
+    fun closeCart() {
+        _isCartOpen.value = false
+    }
+
+    fun openOrderTracking(orderId: String) {
+        _trackedOrderId.value = orderId
+    }
+
+    fun closeOrderTracking() {
+        _trackedOrderId.value = null
+    }
+
     fun clearCart() {
         _cartItems.value = emptyList()
         _cartMerchant.value = null
@@ -264,8 +293,10 @@ class DabaaViewModel(
                 lang = _selectedLanguage.value
             )
             _isBusy.value = false
-            res.onSuccess {
+            res.onSuccess { orderId ->
                 clearCart()
+                _isCartOpen.value = false
+                _trackedOrderId.value = orderId
                 _uiMessage.value = successToast
                 onSuccess()
             }.onFailure { err ->
@@ -352,6 +383,52 @@ class DabaaViewModel(
                 variableOverheadEgp = variableOverhead,
                 fixedMonthlyCostEgp = fixedMonthlyCost
             ).onFailure { _uiMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun submitReview(
+        merchantId: String,
+        menuItemId: String,
+        targetType: ReviewTargetType,
+        targetName: String,
+        stars: Int,
+        comment: String,
+        successToast: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.submitReview(
+                userId = currentUserId,
+                merchantId = merchantId,
+                menuItemId = menuItemId,
+                targetType = targetType,
+                targetName = targetName,
+                authorName = displayName,
+                stars = stars,
+                comment = comment
+            )
+            _isBusy.value = false
+            res.onSuccess {
+                _uiMessage.value = successToast
+                onSuccess()
+            }.onFailure { err ->
+                _uiMessage.value = err.localizedMessage ?: "Failed to post review"
+            }
+        }
+    }
+
+    fun markReviewHelpful(reviewId: String) {
+        viewModelScope.launch {
+            repository.markReviewHelpful(currentUserId, reviewId)
+                .onFailure { _uiMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun deleteReview(reviewId: String, merchantId: String) {
+        viewModelScope.launch {
+            repository.deleteReview(currentUserId, reviewId, merchantId)
+                .onFailure { _uiMessage.value = it.localizedMessage }
         }
     }
 }

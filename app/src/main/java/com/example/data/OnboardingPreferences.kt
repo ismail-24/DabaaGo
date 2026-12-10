@@ -6,14 +6,28 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppLanguage
+import com.example.model.WorkspaceRole
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dabaaDataStore by preferencesDataStore(name = "dabaago_prefs")
 
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    companion object {
+        fun fromRaw(raw: String?): AppThemeMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
+    }
+}
+
 data class OnboardingState(
     val completed: Boolean = false,
-    val language: AppLanguage = AppLanguage.AR
+    val language: AppLanguage = AppLanguage.AR,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val selectedAccountType: WorkspaceRole? = null
 )
 
 class OnboardingPreferences(private val context: Context) {
@@ -21,18 +35,45 @@ class OnboardingPreferences(private val context: Context) {
     private object Keys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SELECTED_ACCOUNT_TYPE = stringPreferencesKey("selected_account_type")
     }
 
     val stateFlow: Flow<OnboardingState> = context.dabaaDataStore.data.map { prefs ->
+        val rawRole = prefs[Keys.SELECTED_ACCOUNT_TYPE]
+        val parsedRole = when (rawRole) {
+            WorkspaceRole.CUSTOMER.name -> WorkspaceRole.CUSTOMER
+            WorkspaceRole.MERCHANT.name -> WorkspaceRole.MERCHANT
+            WorkspaceRole.DRIVER.name -> WorkspaceRole.DRIVER
+            else -> null
+        }
         OnboardingState(
             completed = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            language = AppLanguage.fromRaw(prefs[Keys.PREFERRED_LANGUAGE])
+            language = AppLanguage.fromRaw(prefs[Keys.PREFERRED_LANGUAGE]),
+            themeMode = AppThemeMode.fromRaw(prefs[Keys.THEME_MODE]),
+            selectedAccountType = parsedRole
         )
     }
 
     suspend fun setLanguage(language: AppLanguage) {
         context.dabaaDataStore.edit { prefs ->
             prefs[Keys.PREFERRED_LANGUAGE] = language.name
+        }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.dabaaDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAccountType(role: WorkspaceRole?) {
+        context.dabaaDataStore.edit { prefs ->
+            if (role == null || role == WorkspaceRole.ADMIN) {
+                prefs.remove(Keys.SELECTED_ACCOUNT_TYPE)
+            } else {
+                prefs[Keys.SELECTED_ACCOUNT_TYPE] = role.name
+            }
         }
     }
 

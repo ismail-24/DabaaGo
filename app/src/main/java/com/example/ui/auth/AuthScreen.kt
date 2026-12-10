@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +21,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,6 +37,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +68,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.model.AppLanguage
+import com.example.model.WorkspaceRole
 import com.example.ui.i18n.stringsFor
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -180,7 +187,11 @@ fun signOut(
 @Composable
 fun AuthScreen(
     selectedLanguage: AppLanguage,
+    selectedAccountType: WorkspaceRole? = null,
+    isDarkTheme: Boolean = false,
+    onToggleTheme: () -> Unit = {},
     onLanguageSelected: (AppLanguage) -> Unit,
+    onAccountTypeSelected: (WorkspaceRole) -> Unit = {},
     onReplayIntro: () -> Unit = {},
     onAuthSuccess: () -> Unit
 ) {
@@ -209,20 +220,35 @@ fun AuthScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Language Switcher & Replay Intro Row
+                // Language Switcher, Theme Toggle & Replay Intro Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.TextButton(
-                        onClick = onReplayIntro,
-                        modifier = Modifier.testTag("auth_replay_intro")
-                    ) {
-                        Text(strings.replayIntro)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.TextButton(
+                            onClick = onReplayIntro,
+                            modifier = Modifier.testTag("auth_replay_intro")
+                        ) {
+                            Text(strings.replayIntro)
+                        }
+                        IconButton(
+                            onClick = onToggleTheme,
+                            modifier = Modifier.testTag("auth_theme_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = if (isDarkTheme) strings.switchToLightMode else strings.switchToDarkMode,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -296,24 +322,25 @@ fun AuthScreen(
                     }
                 }
 
-                // Feature Highlights
+                // Account Type Selector right from the start
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(20.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = strings.signInTitle,
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = strings.chooseAccountTypeTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = strings.signInSubtitle,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = strings.chooseAccountTypeSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -321,20 +348,59 @@ fun AuthScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            HighlightChip(
+                            AuthRoleChip(
+                                icon = Icons.Default.ShoppingBag,
+                                title = strings.roleCustomerTitle,
+                                selected = selectedAccountType == WorkspaceRole.CUSTOMER,
+                                onClick = { onAccountTypeSelected(WorkspaceRole.CUSTOMER) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("auth_role_customer")
+                            )
+                            AuthRoleChip(
                                 icon = Icons.Default.Storefront,
-                                text = strings.categoryLabel(com.example.model.MerchantCategory.RESTAURANT, selectedLanguage),
-                                modifier = Modifier.weight(1f)
+                                title = strings.roleMerchantTitle,
+                                selected = selectedAccountType == WorkspaceRole.MERCHANT,
+                                onClick = { onAccountTypeSelected(WorkspaceRole.MERCHANT) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("auth_role_merchant")
                             )
-                            HighlightChip(
-                                icon = Icons.Default.LocalShipping,
-                                text = strings.categoryLabel(com.example.model.MerchantCategory.FATHALLA_BATCH, selectedLanguage),
-                                modifier = Modifier.weight(1f)
-                            )
-                            HighlightChip(
+                            AuthRoleChip(
                                 icon = Icons.Default.DirectionsBike,
-                                text = strings.tabDriver,
-                                modifier = Modifier.weight(1f)
+                                title = strings.roleDriverTitle,
+                                selected = selectedAccountType == WorkspaceRole.DRIVER,
+                                onClick = { onAccountTypeSelected(WorkspaceRole.DRIVER) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("auth_role_driver")
+                            )
+                        }
+
+                        if (selectedAccountType != null) {
+                            val roleDesc = when (selectedAccountType) {
+                                WorkspaceRole.CUSTOMER -> strings.roleCustomerDesc
+                                WorkspaceRole.MERCHANT -> strings.roleMerchantDesc
+                                WorkspaceRole.DRIVER -> strings.roleDriverDesc
+                                WorkspaceRole.ADMIN -> strings.roleCustomerDesc
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = roleDesc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = strings.pickRoleHintBeforeSignIn,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -403,31 +469,47 @@ fun AuthScreen(
 }
 
 @Composable
-private fun HighlightChip(
+private fun AuthRoleChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)),
-        color = MaterialTheme.colorScheme.surfaceVariant
+        onClick = onClick,
+        modifier = modifier.clip(RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
             Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
             )
         }
     }

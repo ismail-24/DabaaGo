@@ -100,6 +100,16 @@ enum class BatchRunStatus {
     }
 }
 
+enum class ReviewTargetType {
+    STORE,
+    PRODUCT;
+
+    companion object {
+        fun fromRaw(raw: String?): ReviewTargetType =
+            entries.firstOrNull { it.name == raw } ?: STORE
+    }
+}
+
 data class DeliveryZone(
     val id: String,
     val nameAr: String,
@@ -273,6 +283,25 @@ data class FinanceModelConfig(
         val monthly = breakEvenOrdersPerMonth()
         return if (monthly == Int.MAX_VALUE) Double.POSITIVE_INFINITY else monthly / 30.0
     }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class StoreReview(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val merchantId: String = "",
+    val menuItemId: String = "",
+    val targetType: String = ReviewTargetType.STORE.name,
+    val targetName: String = "",
+    val authorName: String = "",
+    val ratingStars: Long = 5L,
+    val comment: String = "",
+    val helpfulCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun targetTypeEnum(): ReviewTargetType = ReviewTargetType.fromRaw(targetType)
 }
 
 data class CartItem(

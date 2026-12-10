@@ -127,6 +127,21 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidStoreReview(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidId(data.merchantId) &&
+             data.menuItemId is string && data.menuItemId.size() <= 128 &&
+             data.targetType in ['STORE', 'PRODUCT'] &&
+             (data.targetType == 'STORE' ? data.menuItemId == '' : isValidId(data.menuItemId)) &&
+             data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 100 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.ratingStars is int && data.ratingStars >= 1 && data.ratingStars <= 5 &&
+             data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 400 &&
+             data.helpfulCount is int && data.helpfulCount >= 0 && data.helpfulCount <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // 4. User Profile
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -165,7 +180,7 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          (
                            isAdmin() ||
-                           incoming().diff(existing()).affectedKeys().hasOnly(['openForOrders', 'prepMinutes', 'commissionRate', 'ownershipType', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['openForOrders', 'prepMinutes', 'commissionRate', 'ownershipType', 'rating', 'updatedAt'])
                          );
 
         allow delete: if isValidId(userId) && isValidId(merchantId) && (isOwner(userId) || isAdmin());
@@ -280,6 +295,33 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['scenarioName', 'avgOrderValueEgp', 'commissionRate', 'deliveryFeeEgp', 'serviceFeeEgp', 'driverPayoutEgp', 'variableOverheadEgp', 'fixedMonthlyCostEgp', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(configId) && isAdmin();
+      }
+
+      // 10. Store & Product Reviews
+      match /reviews/{reviewId} {
+        allow get: if isValidId(userId) && isValidId(reviewId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(reviewId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().keys().hasAll(['userId', 'merchantId', 'menuItemId', 'targetType', 'targetName', 'authorName', 'ratingStars', 'comment', 'helpfulCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'merchantId', 'menuItemId', 'targetType', 'targetName', 'authorName', 'ratingStars', 'comment', 'helpfulCount', 'createdAt', 'updatedAt']) &&
+                         incoming().helpfulCount == 0 &&
+                         isValidStoreReview(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/merchants/$(incoming().merchantId)) &&
+                         (incoming().menuItemId == '' || exists(/databases/$(database)/documents/users/$(userId)/menuItems/$(incoming().menuItemId)));
+
+        allow update: if isValidId(userId) && isValidId(reviewId) &&
+                         isValidStoreReview(incoming(), userId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().merchantId == existing().merchantId &&
+                         incoming().menuItemId == existing().menuItemId &&
+                         incoming().targetType == existing().targetType &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount', 'ratingStars', 'comment', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(reviewId) && (isOwner(userId) || isAdmin());
       }
     }
   }

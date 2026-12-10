@@ -15,6 +15,8 @@ import com.example.model.Merchant
 import com.example.model.OrderStatus
 import com.example.model.OwnershipType
 import com.example.model.PaymentMethod
+import com.example.model.ReviewTargetType
+import com.example.model.StoreReview
 import com.example.model.UserProfile
 import com.example.model.WorkspaceRole
 import com.google.firebase.Firebase
@@ -78,6 +80,14 @@ class DabaaRepository(
         userDoc(userId).collection("financeConfig").document("active_model").snapshots()
             .map { snap -> snap.toObject(FinanceModelConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
             .catch { error -> logFlowErrorAndRethrow(error, OperationType.GET, "users/$userId/financeConfig/active_model") }
+
+    fun observeReviews(userId: String): Flow<List<StoreReview>> =
+        userDoc(userId).collection("reviews").snapshots()
+            .map { snap ->
+                snap.toObjects(StoreReview::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+            .catch { error -> logFlowErrorAndRethrow(error, OperationType.LIST, "users/$userId/reviews") }
 
     private fun logFlowErrorAndRethrow(error: Throwable, op: OperationType, path: String): Nothing {
         val firestoreError = generateSequence(error) { it.cause }
@@ -196,6 +206,31 @@ class DabaaRepository(
                     )
                 )
                 batch.commit().await()
+            }
+
+            val existingReviews = profileRef.collection("reviews").limit(1).get().await()
+            if (existingReviews.isEmpty) {
+                val reviewBatch = db.batch()
+                for (rev in DabaaSeedCatalog.reviews) {
+                    val ref = profileRef.collection("reviews").document(rev.id)
+                    reviewBatch.set(
+                        ref,
+                        mapOf(
+                            "userId" to uid,
+                            "merchantId" to rev.merchantId,
+                            "menuItemId" to rev.menuItemId,
+                            "targetType" to rev.targetType.name,
+                            "targetName" to rev.targetName.take(100),
+                            "authorName" to rev.authorName.take(80),
+                            "ratingStars" to rev.ratingStars,
+                            "comment" to rev.comment.take(400),
+                            "helpfulCount" to 0L,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                reviewBatch.commit().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -347,7 +382,7 @@ class DabaaRepository(
         customerNotes: String,
         batchRun: FathallaBatchRun?,
         lang: AppLanguage
-    ): Result<Unit> {
+    ): Result<String> {
         val path = "users/$userId/orders"
         return try {
             val uid = requireUserId()
@@ -410,7 +445,7 @@ class DabaaRepository(
             }
 
             batch.commit().await()
-            Result.success(Unit)
+            Result.success(orderRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -514,6 +549,113 @@ class DabaaRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun submitReview(
+        userId: String,
+        merchantId: String,
+        menuItemId: String,
+        targetType: ReviewTargetType,
+        targetName: String,
+        authorName: String,
+        stars: Int,
+        comment: String
+    ): Result<Unit> {
+        val path = "users/$userId/reviews"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "User mismatch." }
+            require(merchantId.isNotBlank()) { "Merchant ID required" }
+            val cleanMenuItemId = if (targetType == ReviewTargetType.STORE) "" else menuItemId.trim()
+            if (targetType == ReviewTargetType.PRODUCT) {
+                require(cleanMenuItemId.isNotBlank()) { "Menu item ID required for product review" }
+            }
+            val cleanComment = comment.trim().take(400)
+            require(cleanComment.isNotEmpty()) { "Comment cannot be empty" }
+            val cleanTarget = targetName.trim().ifBlank { "Store" }.take(100)
+            val cleanAuthor = authorName.trim().ifBlank { "El Dabaa User" }.take(80)
+            val clampedStars = stars.coerceIn(1, 5).toLong()
+
+            val reviewRef = userDoc(uid).collection("reviews").document()
+            reviewRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "merchantId" to merchantId,
+                    "menuItemId" to cleanMenuItemId,
+                    "targetType" to targetType.name,
+                    "targetName" to cleanTarget,
+                    "authorName" to cleanAuthor,
+                    "ratingStars" to clampedStars,
+                    "comment" to cleanComment,
+                    "helpfulCount" to 0L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recalculateMerchantRating(uid, merchantId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markReviewHelpful(userId: String, reviewId: String): Result<Unit> {
+        val path = "users/$userId/reviews/$reviewId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            require(reviewId.isNotBlank())
+            userDoc(uid).collection("reviews").document(reviewId).update(
+                mapOf(
+                    "helpfulCount" to FieldValue.increment(1L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteReview(userId: String, reviewId: String, merchantId: String): Result<Unit> {
+        val path = "users/$userId/reviews/$reviewId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            require(reviewId.isNotBlank())
+            userDoc(uid).collection("reviews").document(reviewId).delete().await()
+            recalculateMerchantRating(uid, merchantId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun recalculateMerchantRating(uid: String, merchantId: String) {
+        val snap = userDoc(uid).collection("reviews")
+            .whereEqualTo("merchantId", merchantId)
+            .get()
+            .await()
+        val ratings = snap.documents.mapNotNull { (it.get("ratingStars") as? Number)?.toDouble() }
+        if (ratings.isNotEmpty()) {
+            val avg = ((ratings.average() * 10.0).let { kotlin.math.round(it) } / 10.0).coerceIn(1.0, 5.0)
+            userDoc(uid).collection("merchants").document(merchantId).update(
+                mapOf(
+                    "rating" to avg,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
         }
     }
 }

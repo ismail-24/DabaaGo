@@ -108,40 +108,149 @@ data class DabaaStrings(
     val onboardBadge2: String,
     val onboardTitle3: String,
     val onboardDesc3: String,
-    val onboardBadge3: String
+    val onboardBadge3: String,
+    val homeGreeting: String,
+    val storeSectionsTitle: String,
+    val storeSectionsSubtitle: String,
+    val availableStoresTitle: String,
+    val quickEssentialsTitle: String,
+    val clearFilter: String,
+    val noMatchingStores: String,
+    val storesCountSuffix: String,
+    val sectionSubFathalla: String,
+    val sectionSubRestaurants: String,
+    val sectionSubWater: String,
+    val sectionSubSupermarket: String,
+    val sectionSubPharmacy: String,
+    val backLabel: String,
+    val searchInStoreHint: String,
+    val storeDepartmentsLabel: String,
+    val selectBatchRunLabel: String,
+    val slotsLeftSuffix: String,
+    val viewCartAndCheckout: String,
+    val storeApprovalNotice: String,
+    val storeClosedNotice: String,
+    val noProductsInStore: String,
+    val deliveryFeeFromZone: String,
+    val cartScreenTitle: String,
+    val cartEmptyTitle: String,
+    val cartEmptyHint: String,
+    val browseStoresBtn: String,
+    val cartItemsSection: String,
+    val deliveryOptionsSection: String,
+    val costSummarySection: String,
+    val removeItemDesc: String,
+    val fathallaOriginNote: String,
+    val dropOffZoneLabel: String,
+    val orderTrackingTitle: String,
+    val liveSyncBadge: String,
+    val trackOrderBtn: String,
+    val orderDetailsSection: String,
+    val orderNumberLabel: String,
+    val orderCancelledDesc: String,
+    val batchTripLabel: String,
+    val activeOrderBannerTitle: String,
+    val stageReviewTitle: String,
+    val stageReviewDesc: String,
+    val stagePreparingTitle: String,
+    val stagePreparingDesc: String,
+    val stageOnTheWayTitle: String,
+    val stageOnTheWayDesc: String,
+    val stageDeliveredTitle: String,
+    val stageDeliveredDesc: String,
+    val switchToDarkMode: String,
+    val switchToLightMode: String,
+    val reviewsSectionTitle: String,
+    val writeStoreReviewBtn: String,
+    val rateProductBtn: String,
+    val allReviewsFilter: String,
+    val storeReviewsFilter: String,
+    val productReviewsFilter: String,
+    val reviewsCountSuffix: String,
+    val noReviewsYet: String,
+    val helpfulBtn: String,
+    val reviewDialogTitle: String,
+    val reviewTargetLabel: String,
+    val wholeStoreOption: String,
+    val yourRatingLabel: String,
+    val reviewCommentHint: String,
+    val submitReviewBtn: String,
+    val reviewPostedMsg: String,
+    val deleteReviewDesc: String,
+    val storeTargetTag: String,
+    val productTargetTag: String,
+    val chooseAccountTypeTitle: String,
+    val chooseAccountTypeSubtitle: String,
+    val roleCustomerTitle: String,
+    val roleCustomerDesc: String,
+    val roleMerchantTitle: String,
+    val roleMerchantDesc: String,
+    val roleDriverTitle: String,
+    val roleDriverDesc: String,
+    val continueToWorkspace: String,
+    val switchAccountType: String,
+    val customerBadgeLabel: String,
+    val merchantBadgeLabel: String,
+    val driverBadgeLabel: String,
+    val merchantTabOrders: String,
+    val merchantTabCatalog: String,
+    val driverTabTasks: String,
+    val driverTabBatch: String,
+    val pickRoleHintBeforeSignIn: String,
+    val activeStoreLabel: String,
+    val allStoresFilter: String,
+    val onboardRoleBadge: String,
+    val driverOnlineLabel: String,
+    val driverOfflineLabel: String,
+    val driverRegionAll: String,
+    val driverRegionDabaa: String,
+    val driverRegionSidi: String,
+    val driverStatusAvailable: String,
+    val driverStatusInProgress: String,
+    val driverStatusPreparing: String,
+    val driverStatusCompleted: String,
+    val driverPickupFromLabel: String,
+    val driverDeliverToLabel: String,
+    val driverUpdateStatusBtn: String,
+    val driverUpdateStatusTitle: String,
+    val driverAwaitingMerchantMsg: String,
+    val driverNoTasksInRegion: String,
+    val driverNoTasksHint: String,
+    val driverZonesCoverageTitle: String,
+    val driverViewBatchRunsBtn: String
 ) {
     fun roleLabel(role: WorkspaceRole): String = when (role) {
-        WorkspaceRole.CUSTOMER -> tabExplore
-        WorkspaceRole.MERCHANT -> tabMerchant
-        WorkspaceRole.DRIVER -> tabDriver
-        WorkspaceRole.ADMIN -> tabAdmin
+        WorkspaceRole.CUSTOMER -> roleCustomerTitle
+        WorkspaceRole.MERCHANT -> roleMerchantTitle
+        WorkspaceRole.DRIVER -> roleDriverTitle
+        WorkspaceRole.ADMIN -> roleCustomerTitle
     }
 
     fun categoryLabel(cat: MerchantCategory, lang: AppLanguage): String = when (cat) {
         MerchantCategory.RESTAURANT -> when (lang) {
-            AppLanguage.AR -> "مطاعم"
-            AppLanguage.EN -> "Restaurants"
-            AppLanguage.RU -> "Рестораны"
+            AppLanguage.AR -> "المطاعم المحلية"
+            AppLanguage.EN -> "Local Restaurants"
+            AppLanguage.RU -> "Местные рестораны"
         }
         MerchantCategory.SUPERMARKET -> when (lang) {
-            AppLanguage.AR -> "سوبر ماركت"
+            AppLanguage.AR -> "سوبر ماركت وبقالة"
             AppLanguage.EN -> "Supermarkets"
             AppLanguage.RU -> "Супермаркеты"
         }
         MerchantCategory.PHARMACY -> when (lang) {
-            AppLanguage.AR -> "صيدليات"
+            AppLanguage.AR -> "الصيدليات"
             AppLanguage.EN -> "Pharmacies"
             AppLanguage.RU -> "Аптеки"
         }
         MerchantCategory.BAKERY_WATER -> when (lang) {
-            AppLanguage.AR -> "مخابز ومياه"
-            AppLanguage.EN -> "Bakery & Water"
-            AppLanguage.RU -> "Пекарня и вода"
+            AppLanguage.AR -> "توصيل المياه والمخابز"
+            AppLanguage.EN -> "Water Delivery & Bakery"
+            AppLanguage.RU -> "Доставка воды и хлеб"
         }
         MerchantCategory.FATHALLA_BATCH -> when (lang) {
-            AppLanguage.AR -> "رحلات فتح الله"
-            AppLanguage.EN -> "Fathalla Runs"
-            AppLanguage.RU -> "Рейсы Fathalla"
+            AppLanguage.AR -> "سوبرماركت فتح الله"
+            AppLanguage.EN -> "Fathalla Market"
+            AppLanguage.RU -> "Супермаркет Fathalla"
         }
     }
 
@@ -232,6 +341,54 @@ data class DabaaStrings(
             AppLanguage.RU -> "Завершён"
         }
     }
+
+    fun storeAisleLabel(aisleKey: String, lang: AppLanguage): String = when (aisleKey) {
+        "WATER_BEVERAGES" -> when (lang) {
+            AppLanguage.AR -> "المياه والمشروبات"
+            AppLanguage.EN -> "Water & Drinks"
+            AppLanguage.RU -> "Вода и напитки"
+        }
+        "DAIRY_GROCERY" -> when (lang) {
+            AppLanguage.AR -> "الألبان والبقالة"
+            AppLanguage.EN -> "Dairy & Pantry"
+            AppLanguage.RU -> "Молочное и бакалея"
+        }
+        "FRESH_PRODUCE" -> when (lang) {
+            AppLanguage.AR -> "اللحوم والخضروات"
+            AppLanguage.EN -> "Meat & Produce"
+            AppLanguage.RU -> "Мясо и овощи"
+        }
+        "COFFEE_SNACKS" -> when (lang) {
+            AppLanguage.AR -> "القهوة والسناكس"
+            AppLanguage.EN -> "Coffee & Snacks"
+            AppLanguage.RU -> "Кофе и снеки"
+        }
+        "BAKERY" -> when (lang) {
+            AppLanguage.AR -> "المخبوزات الطازجة"
+            AppLanguage.EN -> "Fresh Bakery"
+            AppLanguage.RU -> "Свежая выпечка"
+        }
+        "GRILLS_MEALS" -> when (lang) {
+            AppLanguage.AR -> "المشويات والوجبات"
+            AppLanguage.EN -> "Grills & Hot Meals"
+            AppLanguage.RU -> "Гриль и горячие блюда"
+        }
+        "SANDWICHES" -> when (lang) {
+            AppLanguage.AR -> "السندوتشات"
+            AppLanguage.EN -> "Wraps & Sandwiches"
+            AppLanguage.RU -> "Шаурма и сэндвичи"
+        }
+        "PHARMACY_CARE" -> when (lang) {
+            AppLanguage.AR -> "الأدوية والفيتامينات"
+            AppLanguage.EN -> "Vitamins & Care"
+            AppLanguage.RU -> "Аптека и уход"
+        }
+        else -> when (lang) {
+            AppLanguage.AR -> "منتجات مختارة"
+            AppLanguage.EN -> "Featured Items"
+            AppLanguage.RU -> "Популярные товары"
+        }
+    }
 }
 
 fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
@@ -275,7 +432,7 @@ fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
         noOrdersHint = "جرّب تطلب من أي متجر مستقل أو تحجز في رحلة فتح الله المجمّعة.",
         rateOrder = "قيّم تجربتك",
         ratedLabel = "تقييمك",
-        tabExplore = "اطلب",
+        tabExplore = "الرئيسية",
         tabOrders = "طلباتي",
         tabMerchant = "التاجر",
         tabDriver = "المندوب",
@@ -335,7 +492,116 @@ fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
         onboardDesc2 = "اطلب احتياجاتك من فتح الله ك 136 في رحلتين يومياً بسعر توصيل مجمّع 55 ج.م بدل تكلفة المشوار الفردي.",
         onboardBadge3 = "عربي · English · Русский",
         onboardTitle3 = "منيو بـ 3 لغات ودفع مرن ومتابعة لحظية",
-        onboardDesc3 = "تصفح المطاعم المستقلة والسوبر ماركت والصيدليات بلغتك المفضلة، وادفع كاش أو InstaPay وتابع طلبك خطوة بخطوة."
+        onboardDesc3 = "تصفح المطاعم المستقلة والسوبر ماركت والصيدليات بلغتك المفضلة، وادفع كاش أو InstaPay وتابع طلبك خطوة بخطوة.",
+        homeGreeting = "أهلاً بك في الضبعة",
+        storeSectionsTitle = "أقسام المتاجر المتاحة",
+        storeSectionsSubtitle = "اختر القسم للطلب الفوري أو الحجز في رحلة فتح الله المجمّعة",
+        availableStoresTitle = "المتاجر والخدمات المتاحة",
+        quickEssentialsTitle = "توصيل المياه والاحتياجات السريعة",
+        clearFilter = "عرض الكل",
+        noMatchingStores = "لا توجد متاجر مطابقة لبحثك حالياً",
+        storesCountSuffix = "متاح",
+        sectionSubFathalla = "رحلات ك 136 المجمّعة",
+        sectionSubRestaurants = "مشويات ووجبات سريعة",
+        sectionSubWater = "جوالين 18.9 لتر ومخبوزات",
+        sectionSubSupermarket = "بقالة وطلبات يومية",
+        sectionSubPharmacy = "أدوية ومستلزمات طبية",
+        backLabel = "رجوع",
+        searchInStoreHint = "ابحث داخل هذا المتجر...",
+        storeDepartmentsLabel = "أقسام المتجر",
+        selectBatchRunLabel = "اختر موعد رحلة فتح الله (ك 136)",
+        slotsLeftSuffix = "أماكن متبقية",
+        viewCartAndCheckout = "عرض السلة وإتمام الطلب",
+        storeApprovalNotice = "هذا المتجر بانتظار موافقة الإدارة قبل فتح استقبال الطلبات.",
+        storeClosedNotice = "المتجر مغلق مؤقتاً ولا يستقبل طلبات حالياً.",
+        noProductsInStore = "لا توجد منتجات مطابقة في هذا القسم.",
+        deliveryFeeFromZone = "رسوم التوصيل",
+        cartScreenTitle = "سلة المشتريات",
+        cartEmptyTitle = "سلتك فارغة حالياً",
+        cartEmptyHint = "اختر متجراً في الضبعة أو رحلة فتح الله وأضف احتياجاتك للبدء.",
+        browseStoresBtn = "تصفح المتاجر",
+        cartItemsSection = "المنتجات المختارة",
+        deliveryOptionsSection = "خيارات التوصيل (الضبعة وسيدي عبد الرحمن)",
+        costSummarySection = "ملخص الحساب",
+        removeItemDesc = "حذف الصنف",
+        fathallaOriginNote = "الشراء من فتح الله ك 136 (سيدي عبد الرحمن) والتوصيل المجمّع إلى:",
+        dropOffZoneLabel = "منطقة الاستلام داخل الضبعة",
+        orderTrackingTitle = "تتبع الطلب لحظياً",
+        liveSyncBadge = "تحديث مباشر",
+        trackOrderBtn = "تتبع الحالة",
+        orderDetailsSection = "تفاصيل الطلب والتسليم",
+        orderNumberLabel = "رقم الطلب",
+        orderCancelledDesc = "تم إلغاء هذا الطلب. يمكنك تصفح المتاجر والطلب مرة أخرى.",
+        batchTripLabel = "رحلة فتح الله المجمّعة",
+        activeOrderBannerTitle = "طلب نشط قيد التنفيذ",
+        stageReviewTitle = "قيد المراجعة",
+        stageReviewDesc = "تم استلام طلبك ويراجعه المتجر الآن للتأكيد.",
+        stagePreparingTitle = "جاري التجهيز",
+        stagePreparingDesc = "المتجر يقوم بتحضير وتجهيز أصناف طلبك.",
+        stageOnTheWayTitle = "في الطريق",
+        stageOnTheWayDesc = "المندوب استلم الطلب وفي طريقه لتوصيله إليك.",
+        stageDeliveredTitle = "تم التوصيل",
+        stageDeliveredDesc = "تم تسليم طلبك بنجاح. نتمنى لك تجربة رائعة!",
+        switchToDarkMode = "الوضع الداكن",
+        switchToLightMode = "الوضع الفاتح",
+        reviewsSectionTitle = "التقييمات وتعليقات العملاء",
+        writeStoreReviewBtn = "قيّم المتجر",
+        rateProductBtn = "قيّم",
+        allReviewsFilter = "الكل",
+        storeReviewsFilter = "المتجر",
+        productReviewsFilter = "المنتجات",
+        reviewsCountSuffix = "تقييم",
+        noReviewsYet = "لا توجد تعليقات مطابقة بعد — كن أول من يشارك تجربته!",
+        helpfulBtn = "مفيد",
+        reviewDialogTitle = "أضف تقييمك وتعليقك",
+        reviewTargetLabel = "التقييم يخص",
+        wholeStoreOption = "المتجر بالكامل",
+        yourRatingLabel = "اختر التقييم بالنجوم",
+        reviewCommentHint = "اكتب تجربتك حول الجودة، الأسعار، وسرعة التوصيل...",
+        submitReviewBtn = "نشر التقييم",
+        reviewPostedMsg = "تم نشر تقييمك بنجاح، شكراً لدعمك جودة الخدمة!",
+        deleteReviewDesc = "حذف التعليق",
+        storeTargetTag = "تقييم المتجر",
+        productTargetTag = "تقييم منتج",
+        chooseAccountTypeTitle = "اختر نوع حسابك في DabaaGo",
+        chooseAccountTypeSubtitle = "حدد طبيعة استخدامك للدخول إلى الواجهة المخصصة لك (الإدارة لها تطبيق منفصل).",
+        roleCustomerTitle = "عميل",
+        roleCustomerDesc = "تصفح المتاجر والمطاعم، احجز في رحلة فتح الله، وتابع طلباتك لحظياً.",
+        roleMerchantTitle = "صاحب متجر",
+        roleMerchantDesc = "استقبال الطلبات الواردة، تحديث حالة التجهيز، وإدارة منتجات متجرك.",
+        roleDriverTitle = "مندوب توصيل",
+        roleDriverDesc = "استلام الطلبات الجاهزة للتوصيل، متابعة أرباحك، وتأكيد التسليم والتحصيل.",
+        continueToWorkspace = "دخول إلى الواجهة",
+        switchAccountType = "تغيير نوع الحساب",
+        customerBadgeLabel = "واجهة العميل",
+        merchantBadgeLabel = "واجهة التاجر",
+        driverBadgeLabel = "واجهة المندوب",
+        merchantTabOrders = "طلبات المتجر",
+        merchantTabCatalog = "المتجر والمنتجات",
+        driverTabTasks = "مهام التوصيل",
+        driverTabBatch = "رحلات فتح الله",
+        pickRoleHintBeforeSignIn = "من فضلك اختر نوع الحساب أولاً",
+        activeStoreLabel = "متجرك النشط",
+        allStoresFilter = "كل المتاجر",
+        onboardRoleBadge = "الخطوة 1 · حدد نوع المستخدم",
+        driverOnlineLabel = "متاح لاستلام الطلبات",
+        driverOfflineLabel = "غير متاح (استراحة)",
+        driverRegionAll = "كل المناطق",
+        driverRegionDabaa = "مدينة الضبعة",
+        driverRegionSidi = "سيدي عبد الرحمن",
+        driverStatusAvailable = "جاهزة للاستلام",
+        driverStatusInProgress = "في الطريق للتوصيل",
+        driverStatusPreparing = "تُجهّز بالمتجر",
+        driverStatusCompleted = "مكتملة",
+        driverPickupFromLabel = "الاستلام من",
+        driverDeliverToLabel = "التوصيل إلى",
+        driverUpdateStatusBtn = "تحديث الحالة",
+        driverUpdateStatusTitle = "تحديث حالة التوصيل",
+        driverAwaitingMerchantMsg = "بانتظار تجهيز المتجر",
+        driverNoTasksInRegion = "لا توجد مهام توصيل في هذا النطاق حالياً",
+        driverNoTasksHint = "ستظهر الطلبات الجديدة فور إرسالها أو يمكنك متابعة رحلات فتح الله سيدي عبد الرحمن.",
+        driverZonesCoverageTitle = "نطاقات التوصيل وأجر المندوب (الضبعة وسيدي عبد الرحمن)",
+        driverViewBatchRunsBtn = "رحلات سيدي عبد الرحمن"
     )
 
     AppLanguage.EN -> DabaaStrings(
@@ -378,7 +644,7 @@ fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
         noOrdersHint = "Order from an independent local merchant or book a slot in the Fathalla batch run.",
         rateOrder = "Rate Delivery",
         ratedLabel = "Rated",
-        tabExplore = "Order",
+        tabExplore = "Home",
         tabOrders = "Orders",
         tabMerchant = "Merchant",
         tabDriver = "Driver",
@@ -438,7 +704,116 @@ fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
         onboardDesc2 = "Order groceries from Fathalla Km 136 on fixed daily departures for 55 EGP instead of expensive solo highway trips.",
         onboardBadge3 = "AR · EN · RU",
         onboardTitle3 = "Trilingual Menus, Flexible Pay & Live Tracking",
-        onboardDesc3 = "Browse independent restaurants, markets, and pharmacies in Arabic, English, or Russian with real-time order updates."
+        onboardDesc3 = "Browse independent restaurants, markets, and pharmacies in Arabic, English, or Russian with real-time order updates.",
+        homeGreeting = "Welcome to El Dabaa",
+        storeSectionsTitle = "Available Store Sections",
+        storeSectionsSubtitle = "Browse local stores or reserve a slot on Fathalla Km 136 runs",
+        availableStoresTitle = "Available Stores & Services",
+        quickEssentialsTitle = "Water Delivery & Quick Essentials",
+        clearFilter = "View All",
+        noMatchingStores = "No stores match your current search",
+        storesCountSuffix = "available",
+        sectionSubFathalla = "Km 136 group shopping",
+        sectionSubRestaurants = "Local grills & hot meals",
+        sectionSubWater = "18.9L gallons & fresh bread",
+        sectionSubSupermarket = "Daily groceries & pantry",
+        sectionSubPharmacy = "Medicine & health care",
+        backLabel = "Back",
+        searchInStoreHint = "Search inside this store...",
+        storeDepartmentsLabel = "Store Departments",
+        selectBatchRunLabel = "Choose Fathalla Batch Departure (Km 136)",
+        slotsLeftSuffix = "slots left",
+        viewCartAndCheckout = "View Cart & Checkout",
+        storeApprovalNotice = "This store is pending formal approval before accepting orders.",
+        storeClosedNotice = "This store is currently closed for new orders.",
+        noProductsInStore = "No matching products found in this department.",
+        deliveryFeeFromZone = "Delivery fee",
+        cartScreenTitle = "Shopping Cart",
+        cartEmptyTitle = "Your cart is empty",
+        cartEmptyHint = "Pick an El Dabaa store or Fathalla group run and add items to get started.",
+        browseStoresBtn = "Browse Stores",
+        cartItemsSection = "Selected Items",
+        deliveryOptionsSection = "Delivery Options (El Dabaa & Sidi Abdel Rahman)",
+        costSummarySection = "Order Summary",
+        removeItemDesc = "Remove item",
+        fathallaOriginNote = "Picked up from Fathalla Km 136 (Sidi Abdel Rahman), delivered to:",
+        dropOffZoneLabel = "El Dabaa Drop-Off Zone",
+        orderTrackingTitle = "Live Order Tracking",
+        liveSyncBadge = "Live Sync",
+        trackOrderBtn = "Track Order",
+        orderDetailsSection = "Order & Delivery Details",
+        orderNumberLabel = "Order",
+        orderCancelledDesc = "This order was cancelled. You can browse stores and place a new order.",
+        batchTripLabel = "Fathalla Batch Run",
+        activeOrderBannerTitle = "Active Order in Progress",
+        stageReviewTitle = "Under Review",
+        stageReviewDesc = "Your order has been received and is awaiting store confirmation.",
+        stagePreparingTitle = "Preparing",
+        stagePreparingDesc = "The store is preparing and packing your items.",
+        stageOnTheWayTitle = "Out for Delivery",
+        stageOnTheWayDesc = "A courier picked up your order and is on the way.",
+        stageDeliveredTitle = "Delivered",
+        stageDeliveredDesc = "Order delivered successfully. Enjoy!",
+        switchToDarkMode = "Dark Mode",
+        switchToLightMode = "Light Mode",
+        reviewsSectionTitle = "Customer Ratings & Reviews",
+        writeStoreReviewBtn = "Rate Store",
+        rateProductBtn = "Rate",
+        allReviewsFilter = "All",
+        storeReviewsFilter = "Store",
+        productReviewsFilter = "Products",
+        reviewsCountSuffix = "reviews",
+        noReviewsYet = "No reviews match this filter yet — be the first to share!",
+        helpfulBtn = "Helpful",
+        reviewDialogTitle = "Add Rating & Review",
+        reviewTargetLabel = "Reviewing",
+        wholeStoreOption = "Entire Store",
+        yourRatingLabel = "Your Star Rating",
+        reviewCommentHint = "Share feedback on product quality, packing, and speed...",
+        submitReviewBtn = "Post Review",
+        reviewPostedMsg = "Review posted! Thank you for strengthening trust in El Dabaa.",
+        deleteReviewDesc = "Delete review",
+        storeTargetTag = "Store Review",
+        productTargetTag = "Product",
+        chooseAccountTypeTitle = "Choose Your DabaaGo Account Type",
+        chooseAccountTypeSubtitle = "Select your role to open its dedicated workspace (Admin has a separate app).",
+        roleCustomerTitle = "Customer",
+        roleCustomerDesc = "Browse local stores & restaurants, book Fathalla runs, and track orders live.",
+        roleMerchantTitle = "Store Owner",
+        roleMerchantDesc = "Accept incoming orders, update prep progress, and manage store items.",
+        roleDriverTitle = "Delivery Driver",
+        roleDriverDesc = "Claim ready deliveries, track your earnings, and settle cash on hand.",
+        continueToWorkspace = "Enter Workspace",
+        switchAccountType = "Switch Account Type",
+        customerBadgeLabel = "Customer App",
+        merchantBadgeLabel = "Merchant Workspace",
+        driverBadgeLabel = "Driver Workspace",
+        merchantTabOrders = "Store Orders",
+        merchantTabCatalog = "Store & Catalog",
+        driverTabTasks = "Delivery Queue",
+        driverTabBatch = "Fathalla Runs",
+        pickRoleHintBeforeSignIn = "Select your account type first",
+        activeStoreLabel = "Active Store",
+        allStoresFilter = "All Stores",
+        onboardRoleBadge = "Step 1 · Choose User Type",
+        driverOnlineLabel = "Online · Accepting Tasks",
+        driverOfflineLabel = "Paused · Off Duty",
+        driverRegionAll = "All Areas",
+        driverRegionDabaa = "El Dabaa City",
+        driverRegionSidi = "Sidi Abdel Rahman",
+        driverStatusAvailable = "Ready for Pickup",
+        driverStatusInProgress = "Out for Delivery",
+        driverStatusPreparing = "Preparing at Store",
+        driverStatusCompleted = "Completed",
+        driverPickupFromLabel = "Pickup",
+        driverDeliverToLabel = "Drop-off",
+        driverUpdateStatusBtn = "Update Status",
+        driverUpdateStatusTitle = "Update Delivery Status",
+        driverAwaitingMerchantMsg = "Awaiting store prep",
+        driverNoTasksInRegion = "No delivery tasks in this area yet",
+        driverNoTasksHint = "New orders appear live here, or check scheduled Fathalla Km 136 group runs.",
+        driverZonesCoverageTitle = "El Dabaa & Sidi Abdel Rahman Zones & Payouts",
+        driverViewBatchRunsBtn = "View Sidi Abdel Rahman Runs"
     )
 
     AppLanguage.RU -> DabaaStrings(
@@ -481,7 +856,7 @@ fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
         noOrdersHint = "Выберите независимый магазин или закажите товары в сборный рейс Fathalla.",
         rateOrder = "Оценить доставку",
         ratedLabel = "Оценка",
-        tabExplore = "Заказ",
+        tabExplore = "Главная",
         tabOrders = "Заказы",
         tabMerchant = "Магазин",
         tabDriver = "Курьер",
@@ -541,6 +916,115 @@ fun stringsFor(lang: AppLanguage): DabaaStrings = when (lang) {
         onboardDesc2 = "Заказывайте продукты из гипермаркета на 136 км в регулярных рейсах за 55 EGP вместо дорогой отдельной поездки.",
         onboardBadge3 = "AR · EN · RU",
         onboardTitle3 = "Меню на 3 языках и отслеживание заказа",
-        onboardDesc3 = "Независимые рестораны, супермаркеты и аптеки на русском, английском и арабском. Оплата наличными или InstaPay."
+        onboardDesc3 = "Независимые рестораны, супермаркеты и аптеки на русском, английском и арабском. Оплата наличными или InstaPay.",
+        homeGreeting = "Добро пожаловать в Эль-Дабаа",
+        storeSectionsTitle = "Разделы магазинов",
+        storeSectionsSubtitle = "Местная доставка и сборные рейсы из Fathalla (136 км)",
+        availableStoresTitle = "Доступные магазины и сервисы",
+        quickEssentialsTitle = "Доставка воды и быстрые товары",
+        clearFilter = "Все разделы",
+        noMatchingStores = "По вашему запросу магазины не найдены",
+        storesCountSuffix = "доступно",
+        sectionSubFathalla = "Сборные рейсы 136 км",
+        sectionSubRestaurants = "Гриль и горячие блюда",
+        sectionSubWater = "Бутыли 18.9л и свежий хлеб",
+        sectionSubSupermarket = "Продукты на каждый день",
+        sectionSubPharmacy = "Аптека и товары для здоровья",
+        backLabel = "Назад",
+        searchInStoreHint = "Поиск товаров в магазине...",
+        storeDepartmentsLabel = "Отделы магазина",
+        selectBatchRunLabel = "Выберите время рейса Fathalla (136 км)",
+        slotsLeftSuffix = "мест осталось",
+        viewCartAndCheckout = "Корзина и оформление",
+        storeApprovalNotice = "Магазин ожидает официального согласования перед запуском.",
+        storeClosedNotice = "Магазин временно закрыт для новых заказов.",
+        noProductsInStore = "В этом отделе нет подходящих товаров.",
+        deliveryFeeFromZone = "Доставка",
+        cartScreenTitle = "Корзина",
+        cartEmptyTitle = "Ваша корзина пуста",
+        cartEmptyHint = "Выберите магазин в Эль-Дабаа или сборный рейс Fathalla и добавьте товары.",
+        browseStoresBtn = "К магазинам",
+        cartItemsSection = "Выбранные товары",
+        deliveryOptionsSection = "Доставка: Эль-Дабаа и Сиди Абдель Рахман",
+        costSummarySection = "Расчёт стоимости",
+        removeItemDesc = "Удалить товар",
+        fathallaOriginNote = "Закуп в Fathalla 136 км (Сиди Абдель Рахман), доставка в:",
+        dropOffZoneLabel = "Зона получения в Эль-Дабаа",
+        orderTrackingTitle = "Отслеживание заказа",
+        liveSyncBadge = "Онлайн",
+        trackOrderBtn = "Отследить",
+        orderDetailsSection = "Детали заказа и доставки",
+        orderNumberLabel = "Заказ",
+        orderCancelledDesc = "Этот заказ отменён. Вы можете оформить новый заказ на главной.",
+        batchTripLabel = "Сборный рейс Fathalla",
+        activeOrderBannerTitle = "Активный заказ",
+        stageReviewTitle = "На рассмотрении",
+        stageReviewDesc = "Заказ получен и ожидает подтверждения от магазина.",
+        stagePreparingTitle = "Готовится",
+        stagePreparingDesc = "Магазин собирает и упаковывает ваши товары.",
+        stageOnTheWayTitle = "В пути",
+        stageOnTheWayDesc = "Курьер забрал заказ и направляется к вам.",
+        stageDeliveredTitle = "Доставлен",
+        stageDeliveredDesc = "Заказ успешно доставлен. Спасибо, что выбрали DabaaGo!",
+        switchToDarkMode = "Тёмная тема",
+        switchToLightMode = "Светлая тема",
+        reviewsSectionTitle = "Отзывы и оценки покупателей",
+        writeStoreReviewBtn = "Оценить магазин",
+        rateProductBtn = "Оценить",
+        allReviewsFilter = "Все",
+        storeReviewsFilter = "Магазин",
+        productReviewsFilter = "Товары",
+        reviewsCountSuffix = "отзывов",
+        noReviewsYet = "Отзывов пока нет — станьте первым, кто поделится мнением!",
+        helpfulBtn = "Полезно",
+        reviewDialogTitle = "Оставить отзыв и оценку",
+        reviewTargetLabel = "Что оцениваете",
+        wholeStoreOption = "Весь магазин",
+        yourRatingLabel = "Ваша оценка",
+        reviewCommentHint = "Напишите о качестве товаров, упаковке и скорости доставки...",
+        submitReviewBtn = "Опубликовать",
+        reviewPostedMsg = "Отзыв опубликован! Спасибо за помощь в улучшении сервиса.",
+        deleteReviewDesc = "Удалить отзыв",
+        storeTargetTag = "Отзыв о магазине",
+        productTargetTag = "Товар",
+        chooseAccountTypeTitle = "Выберите тип аккаунта DabaaGo",
+        chooseAccountTypeSubtitle = "Выберите свою роль для входа в отдельный интерфейс (для админа предусмотрено отдельное приложение).",
+        roleCustomerTitle = "Клиент",
+        roleCustomerDesc = "Заказывайте в местных магазинах, бронируйте рейсы Fathalla и отслеживайте статус.",
+        roleMerchantTitle = "Владелец магазина",
+        roleMerchantDesc = "Принимайте заказы, обновляйте статус приготовления и добавляйте товары.",
+        roleDriverTitle = "Курьер",
+        roleDriverDesc = "Забирайте готовые заказы, отслеживайте доход и подтверждайте доставку.",
+        continueToWorkspace = "Войти в интерфейс",
+        switchAccountType = "Сменить тип аккаунта",
+        customerBadgeLabel = "Клиент",
+        merchantBadgeLabel = "Кабинет магазина",
+        driverBadgeLabel = "Кабинет курьера",
+        merchantTabOrders = "Заказы магазина",
+        merchantTabCatalog = "Магазин и меню",
+        driverTabTasks = "Задания курьера",
+        driverTabBatch = "Рейсы Fathalla",
+        pickRoleHintBeforeSignIn = "Сначала выберите тип аккаунта",
+        activeStoreLabel = "Выбранный магазин",
+        allStoresFilter = "Все магазины",
+        onboardRoleBadge = "Шаг 1 · Выберите тип аккаунта",
+        driverOnlineLabel = "На линии · Принимаю заказы",
+        driverOfflineLabel = "Не на смене",
+        driverRegionAll = "Все районы",
+        driverRegionDabaa = "Эль-Дабаа",
+        driverRegionSidi = "Сиди Абдель Рахман",
+        driverStatusAvailable = "Готовы к выдаче",
+        driverStatusInProgress = "В пути",
+        driverStatusPreparing = "Готовятся",
+        driverStatusCompleted = "Доставлены",
+        driverPickupFromLabel = "Забрать",
+        driverDeliverToLabel = "Доставить",
+        driverUpdateStatusBtn = "Обновить статус",
+        driverUpdateStatusTitle = "Обновление статуса доставки",
+        driverAwaitingMerchantMsg = "Ожидает готовности",
+        driverNoTasksInRegion = "В этом районе пока нет заданий",
+        driverNoTasksHint = "Новые заказы появятся здесь сразу после оформления или проверьте рейсы Fathalla.",
+        driverZonesCoverageTitle = "Зоны Эль-Дабаа и Сиди Абдель Рахман",
+        driverViewBatchRunsBtn = "Рейсы Сиди Абдель Рахман"
     )
 }

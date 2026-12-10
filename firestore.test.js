@@ -193,3 +193,133 @@ test("Merchant, MenuItem, Order, and Terminal State Locking work as designed", a
   // Cross-user list denied
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("orders").get());
 });
+
+test("Store & Product Reviews enforce validation, merchant/item existence, and ownership", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 10000);
+
+  // Seed merchant & menu item
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("merchants").doc("m_fathalla").set({
+      userId: ALICE_UID,
+      nameAr: "فتح الله ماركت",
+      nameEn: "Fathalla Market",
+      nameRu: "Fathalla Маркет",
+      category: "FATHALLA_BATCH",
+      ownershipType: "INDEPENDENT",
+      zoneId: "sidi_abdel_rahman",
+      prepMinutes: 90,
+      commissionRate: 0.05,
+      openForOrders: true,
+      multilingualMenu: true,
+      rating: 4.9,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("menuItems").doc("i_water").set({
+      userId: ALICE_UID,
+      merchantId: "m_fathalla",
+      nameAr: "كرتونة مياه",
+      nameEn: "Water Case",
+      nameRu: "Упаковка воды",
+      priceEgp: 115,
+      unitLabel: "case",
+      available: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid STORE review succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("reviews").doc("rev_store_1").set({
+      userId: ALICE_UID,
+      merchantId: "m_fathalla",
+      menuItemId: "",
+      targetType: "STORE",
+      targetName: "Fathalla Market",
+      authorName: "Ismail",
+      ratingStars: 5,
+      comment: "رحلة سيدي عبد الرحمن ممتازة والتسليم في الميعاد.",
+      helpfulCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid PRODUCT review succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("reviews").doc("rev_prod_1").set({
+      userId: ALICE_UID,
+      merchantId: "m_fathalla",
+      menuItemId: "i_water",
+      targetType: "PRODUCT",
+      targetName: "Water Case",
+      authorName: "Ismail",
+      ratingStars: 4,
+      comment: "سعر ممتاز وتغليف محكم.",
+      helpfulCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Helpful increment & merchant rating update succeed
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("reviews").doc("rev_prod_1").update({
+      helpfulCount: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("merchants").doc("m_fathalla").update({
+      rating: 4.5,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid stars (6), empty comment, missing product, and cross-user read
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("reviews").doc("rev_bad_stars").set({
+      userId: ALICE_UID,
+      merchantId: "m_fathalla",
+      menuItemId: "",
+      targetType: "STORE",
+      targetName: "Fathalla Market",
+      authorName: "Ismail",
+      ratingStars: 6,
+      comment: "Too high",
+      helpfulCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("reviews").doc("rev_missing_item").set({
+      userId: ALICE_UID,
+      merchantId: "m_fathalla",
+      menuItemId: "nonexistent_item",
+      targetType: "PRODUCT",
+      targetName: "Ghost Product",
+      authorName: "Ismail",
+      ratingStars: 5,
+      comment: "Missing item",
+      helpfulCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("reviews").get());
+
+  // Owner can delete own review
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("reviews").doc("rev_prod_1").delete()
+  );
+});

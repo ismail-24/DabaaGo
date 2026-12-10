@@ -5,6 +5,7 @@ import com.example.model.DeliveryZone
 import com.example.model.HandoffMode
 import com.example.model.MerchantCategory
 import com.example.model.OwnershipType
+import com.example.model.ReviewTargetType
 
 object DabaaSeedCatalog {
 
@@ -101,6 +102,17 @@ object DabaaSeedCatalog {
         val deliveryFeePerOrderEgp: Double,
         val tripCostEgp: Double,
         val status: BatchRunStatus
+    )
+
+    data class SeedReview(
+        val id: String,
+        val merchantId: String,
+        val menuItemId: String,
+        val targetType: ReviewTargetType,
+        val targetName: String,
+        val authorName: String,
+        val ratingStars: Long,
+        val comment: String
     )
 
     val merchants = listOf(
@@ -200,6 +212,7 @@ object DabaaSeedCatalog {
         SeedMenuItem("i_fath_2", "m_fathalla_km136", "باقة بقالة أسبوعية (جبن + ألبان + زبدة)", "Weekly Dairy & Cheese Pack", "Набор: сыр, молоко, масло", 340.0, "باقة / pack"),
         SeedMenuItem("i_fath_3", "m_fathalla_km136", "لحوم مجمدة/طازجة + خضروات مشكلة", "Meat & Fresh Produce Basket", "Мясо и свежие овощи", 480.0, "سلة / basket"),
         SeedMenuItem("i_fath_4", "m_fathalla_km136", "قهوة + شاي + سناكس مستوردة", "Coffee, Tea & Imported Snacks", "Кофе, чай и снеки", 260.0, "باقة / pack"),
+        SeedMenuItem("i_fath_5", "m_fathalla_km136", "أرز بسمتي + مكرونة + زيت زيتون", "Basmati Rice, Pasta & Olive Oil", "Рис басмати, паста и масло", 310.0, "مجموعة / bundle"),
         // Coastal Mart
         SeedMenuItem("i_mart_1", "m_coastal_mart", "جالون مياه شرب 18.9 لتر", "Drinking Water Gallon 18.9L", "Бутыль воды 18.9л", 65.0, "جالون / gal"),
         SeedMenuItem("i_mart_2", "m_coastal_mart", "لبن + زبادي + بيض (كرتونة)", "Milk, Yogurt & Egg Carton", "Молоко, йогурт, яйца", 215.0, "مجموعة / set"),
@@ -210,6 +223,7 @@ object DabaaSeedCatalog {
         // Al Baraka Bakery & Water
         SeedMenuItem("i_bak_1", "m_baraka_bakery", "تشكيلة مخبوزات وفينو طازج", "Fresh Bread & Rolls Assortment", "Свежий хлеб и выпечка", 75.0, "كيس / bag"),
         SeedMenuItem("i_bak_2", "m_baraka_bakery", "6 زجاجات مياه كبيرة 1.5 لتر", "6x Large Water Bottles 1.5L", "6 бутылок воды по 1.5л", 60.0, "6 pcs"),
+        SeedMenuItem("i_bak_3", "m_baraka_bakery", "توصيل جالون مياه شرب 18.9 لتر", "18.9L Drinking Water Gallon Delivery", "Доставка бутыли воды 18.9л", 65.0, "جالون / gal"),
         // Atom Garden (Disabled until formally approved)
         SeedMenuItem("i_atom_1", "m_atom_garden_pilot", "وجبة غداء ساخنة (بانتظار التفعيل)", "Hot Lunch Meal (Pending Approval)", "Горячий обед (ожидает)", 210.0, "وجبة / meal")
     )
@@ -236,6 +250,69 @@ object DabaaSeedCatalog {
             deliveryFeePerOrderEgp = 55.0,
             tripCostEgp = 250.0,
             status = BatchRunStatus.OPEN
+        )
+    )
+
+    val reviews = listOf(
+        SeedReview(
+            id = "rev_fathalla_store",
+            merchantId = "m_fathalla_km136",
+            menuItemId = "",
+            targetType = ReviewTargetType.STORE,
+            targetName = "فتح الله ماركت (رحلة سيدي عبد الرحمن)",
+            authorName = "أحمد محمود — الضبعة",
+            ratingStars = 5L,
+            comment = "رحلة الساعة 2 ظهراً وفّرت علينا مشوار ك 136 بالكامل، والحاجة وصلت مبردة وسليمة."
+        ),
+        SeedReview(
+            id = "rev_fathalla_water",
+            merchantId = "m_fathalla_km136",
+            menuItemId = "i_fath_1",
+            targetType = ReviewTargetType.PRODUCT,
+            targetName = "كرتونة مياه معدنية (12×1.5 لتر)",
+            authorName = "Алексей К.",
+            ratingStars = 5L,
+            comment = "Отличная цена за упаковку воды, доставка ровно к КПП в срок."
+        ),
+        SeedReview(
+            id = "rev_fathalla_dairy",
+            merchantId = "m_fathalla_km136",
+            menuItemId = "i_fath_2",
+            targetType = ReviewTargetType.PRODUCT,
+            targetName = "باقة بقالة أسبوعية (جبن + ألبان + زبدة)",
+            authorName = "سارة حسن",
+            ratingStars = 5L,
+            comment = "الألبان والجبن وصلوا طازة وبحافظة مبردة ممتازة للمدينة السكنية."
+        ),
+        SeedReview(
+            id = "rev_grill_store",
+            merchantId = "m_dabaa_grill",
+            menuItemId = "",
+            targetType = ReviewTargetType.STORE,
+            targetName = "مشويات ومطعم الضبعة",
+            authorName = "كريم طارق",
+            ratingStars = 5L,
+            comment = "الأكل وصل سخن جداً والتوصيل في وسط الضبعة خد أقل من 25 دقيقة."
+        ),
+        SeedReview(
+            id = "rev_grill_chicken",
+            merchantId = "m_dabaa_grill",
+            menuItemId = "i_grill_1",
+            targetType = ReviewTargetType.PRODUCT,
+            targetName = "نصف فرخة مشوية + أرز",
+            authorName = "Dmitry V.",
+            ratingStars = 4L,
+            comment = "Very tasty grilled chicken and generous rice portion, great value."
+        ),
+        SeedReview(
+            id = "rev_baraka_gallon",
+            merchantId = "m_baraka_bakery",
+            menuItemId = "i_bak_3",
+            targetType = ReviewTargetType.PRODUCT,
+            targetName = "توصيل جالون مياه شرب 18.9 لتر",
+            authorName = "محمد السعدني",
+            ratingStars = 5L,
+            comment = "خدمة توصيل جوالين المياه سريعة جداً ومعتمدة يومياً في الضبعة."
         )
     )
 }

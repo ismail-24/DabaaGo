@@ -121,6 +121,25 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "scenarioName", "avgOrderValueEgp", "commissionRate", "deliveryFeeEgp", "serviceFeeEgp", "driverPayoutEgp", "variableOverheadEgp", "fixedMonthlyCostEgp", "createdAt", "updatedAt"]
+    },
+    "StoreReview": {
+      "title": "StoreReview",
+      "description": "Customer rating and comment for a DabaaGo store or specific menu product",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "merchantId": { "type": "string" },
+        "menuItemId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["STORE", "PRODUCT"] },
+        "targetName": { "type": "string" },
+        "authorName": { "type": "string" },
+        "ratingStars": { "type": "integer" },
+        "comment": { "type": "string" },
+        "helpfulCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "merchantId", "menuItemId", "targetType", "targetName", "authorName", "ratingStars", "comment", "helpfulCount", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -147,6 +166,10 @@
     "/users/{userId}/financeConfig/{configId}": {
       "schema": { "$ref": "#/entities/FinanceModelConfig" },
       "description": "Saved unit economics assumptions"
+    },
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/StoreReview" },
+      "description": "Customer ratings and comments for stores and products"
     }
   }
 }

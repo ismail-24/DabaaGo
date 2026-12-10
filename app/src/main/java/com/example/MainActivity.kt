@@ -2,8 +2,10 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,12 +21,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -68,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.AppThemeMode
 import com.example.data.DabaaRepository
 import com.example.data.OnboardingPreferences
 import com.example.data.OnboardingState
@@ -78,13 +87,14 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.signOut
 import com.example.ui.i18n.stringsFor
-import com.example.ui.screens.AdminFinanceScreen
+import com.example.ui.screens.CartScreen
 import com.example.ui.screens.CustomerExploreScreen
 import com.example.ui.screens.CustomerOrdersScreen
 import com.example.ui.screens.DabaaOnboardingScreen
 import com.example.ui.screens.DabaaSplashScreen
 import com.example.ui.screens.DriverDashboardScreen
 import com.example.ui.screens.MerchantDashboardScreen
+import com.example.ui.screens.RoleSelectionScreen
 import com.example.ui.theme.DabaaGoTheme
 import com.example.ui.viewmodel.DabaaViewModel
 import com.google.firebase.Firebase
@@ -98,26 +108,55 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            DabaaGoTheme {
-                AppNavigation()
-            }
+            DabaaGoApp()
         }
     }
 }
 
 @Composable
-fun AppNavigation() {
+fun DabaaGoApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val onboardingPrefs = remember(context) { OnboardingPreferences(context.applicationContext) }
     val onboardingState by onboardingPrefs.stateFlow.collectAsStateWithLifecycle(
         initialValue = OnboardingState()
     )
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (onboardingState.themeMode) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> systemDark
+    }
+    val onToggleTheme: () -> Unit = {
+        val nextMode = if (isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
+        scope.launch { onboardingPrefs.setThemeMode(nextMode) }
+    }
+
+    DabaaGoTheme(darkTheme = isDark) {
+        AppNavigation(
+            onboardingPrefs = onboardingPrefs,
+            onboardingState = onboardingState,
+            isDarkTheme = isDark,
+            onToggleTheme = onToggleTheme
+        )
+    }
+}
+
+@Composable
+fun AppNavigation(
+    onboardingPrefs: OnboardingPreferences,
+    onboardingState: OnboardingState,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var showSplash by remember { mutableStateOf(true) }
     var forceOnboarding by remember { mutableStateOf(false) }
+    var forceRoleSelection by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -140,6 +179,7 @@ fun AppNavigation() {
     }
 
     val user = currentUser
+    val selectedAccountType = onboardingState.selectedAccountType
     when {
         showSplash -> {
             DabaaSplashScreen(
@@ -148,10 +188,19 @@ fun AppNavigation() {
             )
         }
         !onboardingState.completed || forceOnboarding -> {
+            if (forceOnboarding && onboardingState.completed) {
+                BackHandler { forceOnboarding = false }
+            }
             DabaaOnboardingScreen(
                 selectedLanguage = onboardingState.language,
+                selectedAccountType = selectedAccountType,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
                 onLanguageSelected = { lang ->
                     scope.launch { onboardingPrefs.setLanguage(lang) }
+                },
+                onAccountTypeSelected = { role ->
+                    scope.launch { onboardingPrefs.setAccountType(role) }
                 },
                 onComplete = {
                     forceOnboarding = false
@@ -162,11 +211,40 @@ fun AppNavigation() {
         user == null -> {
             AuthScreen(
                 selectedLanguage = onboardingState.language,
+                selectedAccountType = selectedAccountType,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
                 onLanguageSelected = { lang ->
                     scope.launch { onboardingPrefs.setLanguage(lang) }
                 },
+                onAccountTypeSelected = { role ->
+                    scope.launch { onboardingPrefs.setAccountType(role) }
+                },
                 onReplayIntro = { forceOnboarding = true },
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            )
+        }
+        selectedAccountType == null || selectedAccountType == WorkspaceRole.ADMIN || forceRoleSelection -> {
+            RoleSelectionScreen(
+                selectedLanguage = onboardingState.language,
+                initialRole = selectedAccountType,
+                canDismiss = selectedAccountType != null && selectedAccountType != WorkspaceRole.ADMIN,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                onLanguageSelected = { lang ->
+                    scope.launch { onboardingPrefs.setLanguage(lang) }
+                },
+                onRoleConfirmed = { role ->
+                    forceRoleSelection = false
+                    scope.launch { onboardingPrefs.setAccountType(role) }
+                },
+                onDismiss = { forceRoleSelection = false },
+                onSignOut = {
+                    forceRoleSelection = false
+                    signOut(credentialManager, scope) {
+                        currentUser = null
+                    }
+                }
             )
         }
         else -> {
@@ -189,7 +267,12 @@ fun AppNavigation() {
                 )
                 DabaaMainShell(
                     viewModel = viewModel,
+                    accountRole = selectedAccountType,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onSwitchAccountType = { forceRoleSelection = true },
                     onSignOut = {
+                        forceRoleSelection = false
                         signOut(credentialManager, scope) {
                             currentUser = null
                         }
@@ -204,6 +287,10 @@ fun AppNavigation() {
 @Composable
 fun DabaaMainShell(
     viewModel: DabaaViewModel,
+    accountRole: WorkspaceRole,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    onSwitchAccountType: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val state by viewModel.marketplaceState.collectAsStateWithLifecycle()
@@ -214,14 +301,24 @@ fun DabaaMainShell(
     val cartMerchant by viewModel.cartMerchant.collectAsStateWithLifecycle()
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val selectedBatchRun by viewModel.selectedBatchRun.collectAsStateWithLifecycle()
+    val isCartOpen by viewModel.isCartOpen.collectAsStateWithLifecycle()
+    val trackedOrderId by viewModel.trackedOrderId.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
 
     val strings = stringsFor(lang)
     val layoutDirection = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val snackbarHostState = remember { SnackbarHostState() }
-    var activeTab by remember { mutableIntStateOf(0) }
+    var activeTab by remember(accountRole) { mutableIntStateOf(0) }
     var showLangMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(accountRole) {
+        viewModel.setRole(accountRole)
+        if (accountRole != WorkspaceRole.CUSTOMER) {
+            viewModel.closeCart()
+            viewModel.closeOrderTracking()
+        }
+    }
 
     LaunchedEffect(uiMessage) {
         val msg = uiMessage
@@ -231,13 +328,32 @@ fun DabaaMainShell(
         }
     }
 
-    val navItems = listOf(
-        Triple(strings.tabExplore, Icons.Default.ShoppingBag, "nav_explore"),
-        Triple(strings.tabOrders, Icons.Default.ReceiptLong, "nav_orders"),
-        Triple(strings.tabMerchant, Icons.Default.Storefront, "nav_merchant"),
-        Triple(strings.tabDriver, Icons.Default.DirectionsBike, "nav_driver"),
-        Triple(strings.tabAdmin, Icons.Default.Analytics, "nav_admin")
-    )
+    val navItems = when (accountRole) {
+        WorkspaceRole.CUSTOMER -> listOf(
+            Triple(strings.tabExplore, Icons.Default.Home, "nav_explore"),
+            Triple(strings.tabOrders, Icons.Default.ReceiptLong, "nav_orders")
+        )
+        WorkspaceRole.MERCHANT -> listOf(
+            Triple(strings.merchantTabOrders, Icons.Default.ReceiptLong, "nav_merchant_orders"),
+            Triple(strings.merchantTabCatalog, Icons.Default.Storefront, "nav_merchant_catalog")
+        )
+        WorkspaceRole.DRIVER -> listOf(
+            Triple(strings.driverTabTasks, Icons.Default.DirectionsBike, "nav_driver_tasks"),
+            Triple(strings.driverTabBatch, Icons.Default.LocalShipping, "nav_driver_batch")
+        )
+        WorkspaceRole.ADMIN -> listOf(
+            Triple(strings.tabExplore, Icons.Default.Home, "nav_explore")
+        )
+    }
+
+    val workspaceSubtitle = when (accountRole) {
+        WorkspaceRole.CUSTOMER -> "${strings.customerBadgeLabel} · ${strings.tagline}"
+        WorkspaceRole.MERCHANT -> strings.merchantBadgeLabel
+        WorkspaceRole.DRIVER -> strings.driverBadgeLabel
+        WorkspaceRole.ADMIN -> strings.customerBadgeLabel
+    }
+
+    val showCartAction = accountRole == WorkspaceRole.CUSTOMER && !isCartOpen
 
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -259,14 +375,52 @@ fun DabaaMainShell(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = strings.tagline,
+                                    text = workspaceSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1
                                 )
                             }
                         },
                         actions = {
+                            if (showCartAction) {
+                                IconButton(
+                                    onClick = { viewModel.openCart() },
+                                    modifier = Modifier.testTag("top_cart_button")
+                                ) {
+                                    val totalCartQty = cartItems.sumOf { it.quantity }
+                                    BadgedBox(
+                                        badge = {
+                                            if (totalCartQty > 0) {
+                                                Badge { Text("$totalCartQty") }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ShoppingCart,
+                                            contentDescription = strings.cartScreenTitle
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = onSwitchAccountType,
+                                modifier = Modifier.testTag("switch_account_type_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = strings.switchAccountType
+                                )
+                            }
+                            IconButton(
+                                onClick = onToggleTheme,
+                                modifier = Modifier.testTag("main_theme_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                    contentDescription = if (isDarkTheme) strings.switchToLightMode else strings.switchToDarkMode
+                                )
+                            }
                             Box {
                                 IconButton(
                                     onClick = { showLangMenu = true },
@@ -305,20 +459,16 @@ fun DabaaMainShell(
                     )
                 },
                 bottomBar = {
-                    if (!useRail) {
+                    if (!useRail && !(accountRole == WorkspaceRole.CUSTOMER && isCartOpen)) {
                         NavigationBar {
                             navItems.forEachIndexed { index, (label, icon, tag) ->
                                 NavigationBarItem(
                                     selected = activeTab == index,
                                     onClick = {
                                         activeTab = index
-                                        val role = when (index) {
-                                            2 -> WorkspaceRole.MERCHANT
-                                            3 -> WorkspaceRole.DRIVER
-                                            4 -> WorkspaceRole.ADMIN
-                                            else -> WorkspaceRole.CUSTOMER
+                                        if (accountRole == WorkspaceRole.CUSTOMER && index != 1) {
+                                            viewModel.closeOrderTracking()
                                         }
-                                        viewModel.setRole(role)
                                     },
                                     icon = { Icon(icon, contentDescription = label) },
                                     label = { Text(label, maxLines = 1) },
@@ -334,12 +484,17 @@ fun DabaaMainShell(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    if (useRail) {
+                    if (useRail && !(accountRole == WorkspaceRole.CUSTOMER && isCartOpen)) {
                         NavigationRail {
                             navItems.forEachIndexed { index, (label, icon, tag) ->
                                 NavigationRailItem(
                                     selected = activeTab == index,
-                                    onClick = { activeTab = index },
+                                    onClick = {
+                                        activeTab = index
+                                        if (accountRole == WorkspaceRole.CUSTOMER && index != 1) {
+                                            viewModel.closeOrderTracking()
+                                        }
+                                    },
                                     icon = { Icon(icon, contentDescription = label) },
                                     label = { Text(label) },
                                     modifier = Modifier.testTag(tag)
@@ -392,72 +547,117 @@ fun DabaaMainShell(
 
                                 is UiState.Success -> {
                                     val snapshot = current.data
-                                    when (activeTab) {
-                                        0 -> CustomerExploreScreen(
-                                            lang = lang,
-                                            strings = strings,
-                                            selectedZoneId = selectedZoneId,
-                                            selectedCategory = selectedCategory,
-                                            searchQuery = searchQuery,
-                                            merchants = snapshot.merchants,
-                                            menuItems = snapshot.menuItems,
-                                            batchRuns = snapshot.batchRuns,
-                                            cartMerchant = cartMerchant,
-                                            cartItems = cartItems,
-                                            selectedBatchRun = selectedBatchRun,
-                                            isBusy = isBusy,
-                                            onZoneChange = viewModel::setZone,
-                                            onCategoryChange = viewModel::setCategory,
-                                            onSearchChange = viewModel::setSearchQuery,
-                                            onAddToCart = viewModel::addToCart,
-                                            onUpdateCartQty = viewModel::updateCartQuantity,
-                                            onSelectBatchRun = viewModel::selectBatchRun,
-                                            onClearCart = viewModel::clearCart,
-                                            onPlaceOrder = { handoff, payment, notes ->
-                                                viewModel.placeOrder(
-                                                    handoffMode = handoff,
-                                                    paymentMethod = payment,
-                                                    notes = notes,
-                                                    successToast = strings.orderSuccessMsg,
-                                                    onSuccess = { activeTab = 1 }
+                                    when (accountRole) {
+                                        WorkspaceRole.CUSTOMER -> {
+                                            if (isCartOpen) {
+                                                CartScreen(
+                                                    lang = lang,
+                                                    strings = strings,
+                                                    selectedZoneId = selectedZoneId,
+                                                    cartMerchant = cartMerchant,
+                                                    cartItems = cartItems,
+                                                    batchRuns = snapshot.batchRuns,
+                                                    selectedBatchRun = selectedBatchRun,
+                                                    isBusy = isBusy,
+                                                    onBack = { viewModel.closeCart() },
+                                                    onZoneChange = viewModel::setZone,
+                                                    onSelectBatchRun = { viewModel.selectBatchRun(it) },
+                                                    onUpdateCartQty = viewModel::updateCartQuantity,
+                                                    onClearCart = viewModel::clearCart,
+                                                    onPlaceOrder = { handoff, payment, notes ->
+                                                        viewModel.placeOrder(
+                                                            handoffMode = handoff,
+                                                            paymentMethod = payment,
+                                                            notes = notes,
+                                                            successToast = strings.orderSuccessMsg,
+                                                            onSuccess = {
+                                                                viewModel.closeCart()
+                                                                activeTab = 1
+                                                            }
+                                                        )
+                                                    }
+                                                )
+                                            } else if (activeTab == 1) {
+                                                CustomerOrdersScreen(
+                                                    lang = lang,
+                                                    strings = strings,
+                                                    orders = snapshot.orders,
+                                                    trackedOrderId = trackedOrderId,
+                                                    onSelectOrder = viewModel::openOrderTracking,
+                                                    onCloseTracking = viewModel::closeOrderTracking,
+                                                    onLanguageChange = viewModel::setLanguage,
+                                                    onRateOrder = viewModel::rateOrder
+                                                )
+                                            } else {
+                                                CustomerExploreScreen(
+                                                    lang = lang,
+                                                    strings = strings,
+                                                    selectedZoneId = selectedZoneId,
+                                                    selectedCategory = selectedCategory,
+                                                    searchQuery = searchQuery,
+                                                    merchants = snapshot.merchants,
+                                                    menuItems = snapshot.menuItems,
+                                                    batchRuns = snapshot.batchRuns,
+                                                    cartMerchant = cartMerchant,
+                                                    cartItems = cartItems,
+                                                    selectedBatchRun = selectedBatchRun,
+                                                    reviews = snapshot.reviews,
+                                                    isBusy = isBusy,
+                                                    onLanguageChange = viewModel::setLanguage,
+                                                    onZoneChange = viewModel::setZone,
+                                                    onCategoryChange = viewModel::setCategory,
+                                                    onSearchChange = viewModel::setSearchQuery,
+                                                    onAddToCart = viewModel::addToCart,
+                                                    onUpdateCartQty = viewModel::updateCartQuantity,
+                                                    onSelectBatchRun = viewModel::selectBatchRun,
+                                                    onOpenCart = { viewModel.openCart() },
+                                                    onSubmitReview = { merchantId, menuItemId, targetType, targetName, stars, comment, onDone ->
+                                                        viewModel.submitReview(
+                                                            merchantId = merchantId,
+                                                            menuItemId = menuItemId,
+                                                            targetType = targetType,
+                                                            targetName = targetName,
+                                                            stars = stars,
+                                                            comment = comment,
+                                                            successToast = strings.reviewPostedMsg,
+                                                            onSuccess = onDone
+                                                        )
+                                                    },
+                                                    onMarkReviewHelpful = viewModel::markReviewHelpful,
+                                                    onDeleteReview = viewModel::deleteReview
                                                 )
                                             }
-                                        )
+                                        }
 
-                                        1 -> CustomerOrdersScreen(
-                                            lang = lang,
-                                            strings = strings,
-                                            orders = snapshot.orders,
-                                            onRateOrder = viewModel::rateOrder
-                                        )
+                                        WorkspaceRole.MERCHANT -> {
+                                            MerchantDashboardScreen(
+                                                lang = lang,
+                                                strings = strings,
+                                                subTab = activeTab,
+                                                merchants = snapshot.merchants,
+                                                orders = snapshot.orders,
+                                                onToggleMerchantOpen = viewModel::toggleMerchantOpen,
+                                                onAdvanceOrderStatus = viewModel::advanceOrderStatus,
+                                                onAddMenuItem = viewModel::addMenuItem
+                                            )
+                                        }
 
-                                        2 -> MerchantDashboardScreen(
-                                            lang = lang,
-                                            strings = strings,
-                                            merchants = snapshot.merchants,
-                                            orders = snapshot.orders,
-                                            onToggleMerchantOpen = viewModel::toggleMerchantOpen,
-                                            onToggleMerchantApproval = viewModel::toggleMerchantApproval,
-                                            onAdvanceOrderStatus = viewModel::advanceOrderStatus,
-                                            onAddMenuItem = viewModel::addMenuItem
-                                        )
+                                        WorkspaceRole.DRIVER -> {
+                                            DriverDashboardScreen(
+                                                lang = lang,
+                                                strings = strings,
+                                                subTab = activeTab,
+                                                orders = snapshot.orders,
+                                                batchRuns = snapshot.batchRuns,
+                                                onAdvanceOrderStatus = viewModel::advanceOrderStatus,
+                                                onUpdateBatchStatus = viewModel::updateBatchStatus,
+                                                onOpenBatchTab = { activeTab = 1 }
+                                            )
+                                        }
 
-                                        3 -> DriverDashboardScreen(
-                                            lang = lang,
-                                            strings = strings,
-                                            orders = snapshot.orders,
-                                            onAdvanceOrderStatus = viewModel::advanceOrderStatus
-                                        )
-
-                                        4 -> AdminFinanceScreen(
-                                            lang = lang,
-                                            strings = strings,
-                                            orders = snapshot.orders,
-                                            batchRuns = snapshot.batchRuns,
-                                            financeConfig = snapshot.financeConfig,
-                                            onUpdateBatchStatus = viewModel::updateBatchStatus,
-                                            onSaveFinanceConfig = viewModel::saveFinanceConfig
-                                        )
+                                        WorkspaceRole.ADMIN -> {
+                                            // Admin panel moved to a separate application
+                                        }
                                     }
                                 }
                             }
