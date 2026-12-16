@@ -1,8 +1,10 @@
 package com.example.data
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppLanguage
@@ -10,7 +12,10 @@ import com.example.model.WorkspaceRole
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.dabaaDataStore by preferencesDataStore(name = "dabaago_prefs")
+private val Context.dabaaDataStore by preferencesDataStore(
+    name = "dabaago_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 enum class AppThemeMode {
     SYSTEM,

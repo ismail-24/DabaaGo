@@ -102,6 +102,7 @@ import com.example.ui.screens.RoleSelectionScreen
 import com.example.ui.theme.DabaaGoTheme
 import com.example.ui.viewmodel.DabaaViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -155,27 +156,46 @@ fun AppNavigation(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember(context) {
+        runCatching {
+            val appCtx = context.applicationContext
+            if (FirebaseApp.getApps(appCtx).isEmpty()) {
+                FirebaseApp.initializeApp(appCtx)
+            }
+            if (FirebaseApp.getApps(appCtx).isNotEmpty()) Firebase.auth else null
+        }.getOrNull()
+    }
+
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
     var showSplash by remember { mutableStateOf(true) }
     var forceOnboarding by remember { mutableStateOf(false) }
     var forceRoleSelection by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAuth) {
+        val authInstance = firebaseAuth
+        if (authInstance == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            authInstance.addAuthStateListener(listener)
+            onDispose { authInstance.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(firebaseAuth) {
+        val authInstance = firebaseAuth ?: return@LaunchedEffect
+        val cm = credentialManager ?: return@LaunchedEffect
         if (currentUser == null) {
             attemptAutoSignIn(
                 context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                credentialManager = cm,
+                onAuthSuccess = { currentUser = authInstance.currentUser },
                 onUnauthenticated = {},
                 scope = scope
             )
@@ -190,6 +210,39 @@ fun AppNavigation(
                 selectedLanguage = onboardingState.language,
                 onFinished = { showSplash = false }
             )
+        }
+        firebaseAuth == null -> {
+            val strings = stringsFor(onboardingState.language)
+            val layoutDirection = if (onboardingState.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.widthIn(max = 420.dp)
+                    ) {
+                        Text(
+                            text = strings.appTitle,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = when (onboardingState.language) {
+                                AppLanguage.AR -> "تعذر تهيئة إعدادات Firebase داخل هذا البناء. تأكد من تطابق ملف google-services.json مع معرّف التطبيق (com.aistudio.dabaago.m4k9tx) وأعد بناء النسخة."
+                                AppLanguage.RU -> "Не удалось инициализировать Firebase в этой сборке. Проверьте, что google-services.json соответствует пакету com.aistudio.dabaago.m4k9tx."
+                                AppLanguage.EN -> "Firebase could not be initialized in this build. Verify that google-services.json includes com.aistudio.dabaago.m4k9tx and rebuild."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
         !onboardingState.completed || forceOnboarding -> {
             if (forceOnboarding && onboardingState.completed) {
@@ -235,7 +288,7 @@ fun AppNavigation(
                     )
                 },
                 onReplayIntro = { forceOnboarding = true },
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+                onAuthSuccess = { currentUser = firebaseAuth.currentUser }
             )
         }
         selectedAccountType == null || selectedAccountType == WorkspaceRole.ADMIN || forceRoleSelection -> {
@@ -271,8 +324,15 @@ fun AppNavigation(
                     factory = viewModelFactory {
                         initializer {
                             val app = checkNotNull(this[APPLICATION_KEY])
-                            val databaseId = app.getString(R.string.firestore_database_id)
-                            val db = FirebaseFirestore.getInstance(databaseId)
+                            val databaseId = runCatching {
+                                app.getString(R.string.firestore_database_id)
+                            }.getOrDefault("")
+                            val db = if (databaseId.isNotBlank()) {
+                                runCatching { FirebaseFirestore.getInstance(databaseId) }
+                                    .getOrElse { FirebaseFirestore.getInstance() }
+                            } else {
+                                FirebaseFirestore.getInstance()
+                            }
                             DabaaViewModel(
                                 repository = DabaaRepository(db),
                                 currentUserId = user.uid,
