@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalPharmacy
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Remove
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.outlined.StarOutline
@@ -137,6 +139,9 @@ fun CustomerExploreScreen(
 ) {
     var activeStoreId by remember { mutableStateOf<String?>(null) }
     var areaFilter by remember { mutableStateOf(CustomerAreaFilter.ALL) }
+    var selectedItemAisle by remember { mutableStateOf<String?>(null) }
+    var sortByLowestPrice by remember { mutableStateOf(false) }
+    var showAllCatalogItems by remember { mutableStateOf(false) }
     val activeStore = remember(activeStoreId, merchants) {
         activeStoreId?.let { id -> merchants.firstOrNull { it.id == id } }
     }
@@ -244,6 +249,77 @@ fun CustomerExploreScreen(
                 }.thenByDescending { it.rating }
             )
             .take(5)
+    }
+
+    val localDabaaMerchants = remember(merchants) {
+        merchants
+            .filter {
+                it.openForOrders &&
+                    it.ownershipEnum() != OwnershipType.REQUIRES_APPROVAL &&
+                    (it.zoneId == "dabaa_center" || it.zoneId == "new_residential" || it.zoneId == "npp_housing_gate")
+            }
+            .sortedByDescending { it.rating }
+    }
+
+    val menuItemsByMerchant = remember(menuItems) {
+        menuItems.filter { it.available }.groupBy { it.merchantId }
+    }
+
+    val availableItemAisles = remember(menuItems, openMerchantsById) {
+        val preferredOrder = listOf(
+            "GRILLS_MEALS",
+            "SANDWICHES",
+            "DAIRY_GROCERY",
+            "FRESH_PRODUCE",
+            "WATER_BEVERAGES",
+            "BAKERY",
+            "COFFEE_SNACKS",
+            "PHARMACY_CARE"
+        )
+        val present = menuItems.mapNotNull { item ->
+            val owner = openMerchantsById[item.merchantId] ?: return@mapNotNull null
+            if (!item.available) return@mapNotNull null
+            classifyMenuItemAisle(item, owner.categoryEnum())
+        }.toSet()
+        preferredOrder.filter { it in present }
+    }
+
+    val cityCatalogEntries = remember(
+        menuItems,
+        openMerchantsById,
+        areaFilter,
+        selectedCategory,
+        searchQuery,
+        selectedItemAisle,
+        sortByLowestPrice
+    ) {
+        val q = searchQuery.trim().lowercase()
+        val raw = menuItems.mapNotNull { item ->
+            val owner = openMerchantsById[item.merchantId] ?: return@mapNotNull null
+            if (!item.available) return@mapNotNull null
+            val matchesArea = when (areaFilter) {
+                CustomerAreaFilter.ALL -> true
+                CustomerAreaFilter.DABAA_CITY -> owner.zoneId == "dabaa_center"
+                CustomerAreaFilter.NEW_RESIDENTIAL -> owner.zoneId == "new_residential" || owner.zoneId == "npp_housing_gate"
+                CustomerAreaFilter.SIDI_ABDEL_RAHMAN -> owner.zoneId == "sidi_abdel_rahman"
+            }
+            val matchesStoreCat = selectedCategory == null || owner.categoryEnum() == selectedCategory
+            val aisle = classifyMenuItemAisle(item, owner.categoryEnum())
+            val matchesAisle = selectedItemAisle == null || aisle == selectedItemAisle
+            val matchesQuery = q.isEmpty() ||
+                item.nameAr.lowercase().contains(q) ||
+                item.nameEn.lowercase().contains(q) ||
+                item.nameRu.lowercase().contains(q) ||
+                owner.nameAr.lowercase().contains(q) ||
+                owner.nameEn.lowercase().contains(q) ||
+                owner.nameRu.lowercase().contains(q)
+            if (matchesArea && matchesStoreCat && matchesAisle && matchesQuery) {
+                Triple(item, owner, aisle)
+            } else {
+                null
+            }
+        }
+        if (sortByLowestPrice) raw.sortedBy { it.first.priceEgp } else raw
     }
 
     if (activeStore != null) {
@@ -798,6 +874,236 @@ fun CustomerExploreScreen(
                 }
             }
 
+            // El Dabaa Local Stores Spotlight (متاجر الضبعة المحلية)
+            if (localDabaaMerchants.isNotEmpty() && searchQuery.isBlank() && selectedCategory == null) {
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag("local_dabaa_stores_section")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Storefront,
+                                    contentDescription = strings.localDabaaStoresTitle,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.localDabaaStoresTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = strings.localDabaaStoresSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("local_dabaa_stores_carousel"),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            localDabaaMerchants.forEach { merchant ->
+                                val merchantZone = DabaaSeedCatalog.zoneById(merchant.zoneId)
+                                val storeProducts = menuItemsByMerchant[merchant.id].orEmpty()
+                                val minPrice = storeProducts.minOfOrNull { it.priceEgp }
+                                val previewItems = storeProducts.take(2)
+                                val merchantReviews = reviewsByMerchant[merchant.id].orEmpty()
+                                val liveRating = if (merchantReviews.isNotEmpty()) {
+                                    (merchantReviews.map { it.ratingStars }.average() * 10.0).roundToInt() / 10.0
+                                } else {
+                                    merchant.rating
+                                }
+
+                                Card(
+                                    modifier = Modifier
+                                        .width(262.dp)
+                                        .testTag("local_store_card_${merchant.id}")
+                                        .clickable { activeStoreId = merchant.id },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)),
+                                    shape = RoundedCornerShape(20.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            MerchantThumb(merchant)
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(
+                                                    text = merchant.localizedName(lang),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = strings.categoryLabel(merchant.categoryEnum(), lang),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.tertiary,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Text(
+                                                        text = "$liveRating",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Text(
+                                                        text = "· ${merchant.prepMinutes} ${strings.mins}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = merchantZone.localizedName(lang),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                            if (minPrice != null) {
+                                                Surface(
+                                                    color = StatusSuccessContainer,
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${strings.startingFromPricePrefix} ${minPrice.roundToInt()} ${strings.egp}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = StatusSuccess,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        if (previewItems.isNotEmpty()) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    previewItems.forEach { preview ->
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = preview.localizedName(lang),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                            Text(
+                                                                text = "${preview.priceEgp.roundToInt()} ${strings.egp}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.secondary,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${storeProducts.size} ${strings.itemsLabel}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = strings.browseProductsAction,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Featured Stores Carousel in El Dabaa & New Residential City
             if (featuredMerchants.isNotEmpty() && searchQuery.isBlank() && selectedCategory == null) {
                 item {
@@ -879,6 +1185,262 @@ fun CustomerExploreScreen(
                                         )
                                     },
                                     modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // City Products & Prices Catalog by Item Categories (دليل المنتجات والأسعار وتصنيفات السلع)
+            if (availableItemAisles.isNotEmpty()) {
+                item {
+                    val displayedEntries = if (showAllCatalogItems || selectedItemAisle != null || searchQuery.isNotBlank()) {
+                        cityCatalogEntries
+                    } else {
+                        cityCatalogEntries.take(6)
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag("city_products_catalog_section")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalOffer,
+                                    contentDescription = strings.cityProductsCatalogTitle,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.cityProductsCatalogTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = strings.cityProductsCatalogSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.itemCategoriesFilterLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FilterChip(
+                                selected = sortByLowestPrice,
+                                onClick = { sortByLowestPrice = !sortByLowestPrice },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.SwapVert,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(strings.sortLowestPriceLabel) },
+                                modifier = Modifier.testTag("catalog_sort_price_chip")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("item_categories_chips_row"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedItemAisle == null,
+                                onClick = { selectedItemAisle = null },
+                                label = { Text("${strings.allCategories} (${cityCatalogEntries.size})") },
+                                modifier = Modifier.testTag("item_cat_all")
+                            )
+                            availableItemAisles.forEach { aisleKey ->
+                                FilterChip(
+                                    selected = selectedItemAisle == aisleKey,
+                                    onClick = {
+                                        selectedItemAisle = if (selectedItemAisle == aisleKey) null else aisleKey
+                                    },
+                                    label = { Text(strings.storeAisleLabel(aisleKey, lang)) },
+                                    modifier = Modifier.testTag("item_cat_${aisleKey.lowercase()}")
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            displayedEntries.forEach { (item, owner, aisleKey) ->
+                                val qtyInCart = if (cartMerchant?.id == owner.id) {
+                                    cartItems.firstOrNull { it.menuItem.id == item.id }?.quantity ?: 0
+                                } else 0
+
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("catalog_product_card_${item.id}"),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = strings.storeAisleLabel(aisleKey, lang),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.secondary,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .clickable { activeStoreId = owner.id }
+                                                ) {
+                                                    Text(
+                                                        text = owner.localizedName(lang),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = item.localizedName(lang),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${item.priceEgp.roundToInt()} ${strings.egp}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                if (item.unitLabel.isNotBlank()) {
+                                                    Text(
+                                                        text = "· ${item.unitLabel}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        if (qtyInCart > 0) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(
+                                                        onClick = { onUpdateCartQty(item.id, -1) },
+                                                        modifier = Modifier.testTag("catalog_dec_${item.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Remove,
+                                                            contentDescription = "Decrease"
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "$qtyInCart",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    IconButton(
+                                                        onClick = { onUpdateCartQty(item.id, 1) },
+                                                        modifier = Modifier.testTag("catalog_inc_${item.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Add,
+                                                            contentDescription = "Increase"
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = { onAddToCart(owner, item) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .testTag("catalog_add_${item.id}")
+                                            ) {
+                                                Text(
+                                                    text = strings.addToCart,
+                                                    style = MaterialTheme.typography.labelLarge
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (cityCatalogEntries.size > 6 && selectedItemAisle == null && searchQuery.isBlank()) {
+                            OutlinedButton(
+                                onClick = { showAllCatalogItems = !showAllCatalogItems },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("catalog_toggle_show_all")
+                            ) {
+                                Text(
+                                    text = if (showAllCatalogItems) {
+                                        strings.showFewerProductsBtn
+                                    } else {
+                                        "${strings.showAllProductsBtn} (${cityCatalogEntries.size})"
+                                    }
                                 )
                             }
                         }

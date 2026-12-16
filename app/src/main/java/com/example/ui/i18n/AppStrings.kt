@@ -311,6 +311,15 @@ interface DabaaStrings {
     val fathallaBatchDepartureLabel: String
     val cartSavedLocallyLabel: String
     val offlineOrdersCacheNotice: String
+    val localDabaaStoresTitle: String
+    val localDabaaStoresSubtitle: String
+    val startingFromPricePrefix: String
+    val cityProductsCatalogTitle: String
+    val cityProductsCatalogSubtitle: String
+    val sortLowestPriceLabel: String
+    val showAllProductsBtn: String
+    val showFewerProductsBtn: String
+    val itemCategoriesFilterLabel: String
 
     fun roleLabel(role: WorkspaceRole): String = when (role) {
         WorkspaceRole.CUSTOMER -> roleCustomerTitle
@@ -775,6 +784,15 @@ private object ArDabaaStrings : DabaaStrings {
     override val fathallaBatchDepartureLabel = "موعد التحرك"
     override val cartSavedLocallyLabel = "محفوظة محلياً (DataStore)"
     override val offlineOrdersCacheNotice = "يتم عرض الطلبات الأخيرة المحفوظة محلياً لحين عودة الاتصال"
+    override val localDabaaStoresTitle = "متاجر الضبعة المحلية"
+    override val localDabaaStoresSubtitle = "استعرض متاجر وسط الضبعة والمدينة السكنية الجديدة مع معاينة الأسعار"
+    override val startingFromPricePrefix = "يبدأ من"
+    override val cityProductsCatalogTitle = "دليل المنتجات والأسعار بالمدينة"
+    override val cityProductsCatalogSubtitle = "تصفح السلع حسب التصنيف وقارن الأسعار وأضف للسلة فوراً"
+    override val sortLowestPriceLabel = "الأقل سعراً"
+    override val showAllProductsBtn = "عرض كل المنتجات"
+    override val showFewerProductsBtn = "عرض أقل"
+    override val itemCategoriesFilterLabel = "تصنيفات السلع"
 }
 
 @Immutable
@@ -1080,6 +1098,15 @@ private object EnDabaaStrings : DabaaStrings {
     override val fathallaBatchDepartureLabel = "Departs"
     override val cartSavedLocallyLabel = "Saved locally (DataStore)"
     override val offlineOrdersCacheNotice = "Showing locally cached recent orders until connection resumes"
+    override val localDabaaStoresTitle = "El Dabaa Local Stores"
+    override val localDabaaStoresSubtitle = "Explore stores inside El Dabaa Center & New Residential City with starting prices"
+    override val startingFromPricePrefix = "From"
+    override val cityProductsCatalogTitle = "City Products & Prices Guide"
+    override val cityProductsCatalogSubtitle = "Browse goods by category, compare EGP prices, and add directly to your cart"
+    override val sortLowestPriceLabel = "Lowest Price"
+    override val showAllProductsBtn = "Show All Products"
+    override val showFewerProductsBtn = "Show Fewer"
+    override val itemCategoriesFilterLabel = "Item Categories"
 }
 
 @Immutable
@@ -1385,4 +1412,13 @@ private object RuDabaaStrings : DabaaStrings {
     override val fathallaBatchDepartureLabel = "Отправление"
     override val cartSavedLocallyLabel = "Сохранено локально (DataStore)"
     override val offlineOrdersCacheNotice = "Показаны сохранённые заказы до восстановления сети"
+    override val localDabaaStoresTitle = "Местные магазины Эль-Дабаа"
+    override val localDabaaStoresSubtitle = "Магазины центра Эль-Дабаа и Нового города с обзором цен"
+    override val startingFromPricePrefix = "От"
+    override val cityProductsCatalogTitle = "Каталог товаров и цен города"
+    override val cityProductsCatalogSubtitle = "Выбирайте товары по категориям, сравнивайте цены и добавляйте в корзину"
+    override val sortLowestPriceLabel = "Сначала дешевле"
+    override val showAllProductsBtn = "Показать все товары"
+    override val showFewerProductsBtn = "Свернуть"
+    override val itemCategoriesFilterLabel = "Категории товаров"
 }

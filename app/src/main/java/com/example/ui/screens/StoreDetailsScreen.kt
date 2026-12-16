@@ -866,7 +866,7 @@ fun StoreDetailsScreen(
     }
 }
 
-private fun classifyMenuItemAisle(item: MenuItem, category: MerchantCategory): String {
+internal fun classifyMenuItemAisle(item: MenuItem, category: MerchantCategory): String {
     val text = "${item.nameAr} ${item.nameEn} ${item.nameRu}".lowercase()
     return when {
         text.contains("مياه") || text.contains("water") || text.contains("вод") || text.contains("جالون") -> "WATER_BEVERAGES"
