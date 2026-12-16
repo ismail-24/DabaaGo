@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payments
@@ -76,11 +77,13 @@ fun CartScreen(
     selectedZoneId: String,
     cartMerchant: Merchant?,
     cartItems: List<CartItem>,
+    selectedBatchRunId: String? = null,
     isBusy: Boolean,
     onBack: () -> Unit,
     onZoneChange: (String) -> Unit,
     onUpdateCartQty: (String, Int) -> Unit,
     onClearCart: () -> Unit,
+    onClearBatchRun: () -> Unit = {},
     onPlaceOrder: (HandoffMode, PaymentMethod, String) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -124,7 +127,7 @@ fun CartScreen(
                         )
                         if (cartMerchant != null && cartItems.isNotEmpty()) {
                             Text(
-                                text = cartMerchant.localizedName(lang),
+                                text = "${cartMerchant.localizedName(lang)} · ${strings.cartSavedLocallyLabel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -215,9 +218,17 @@ fun CartScreen(
             }
         }
 
+        val activeBatchRun = remember(cartMerchant.id, selectedBatchRunId) {
+            if (cartMerchant.id == "m_fathalla_km136" && !selectedBatchRunId.isNullOrBlank()) {
+                DabaaSeedCatalog.batchRunById(selectedBatchRunId)
+            } else {
+                null
+            }
+        }
         var handoffMode by remember(cartMerchant.id, selectedZoneId) {
             mutableStateOf(activeZone.defaultHandoffMode)
         }
+        val effectiveHandoffMode = if (activeBatchRun != null) HandoffMode.FATHALLA_BATCH else handoffMode
         var paymentMethod by remember { mutableStateOf(PaymentMethod.CASH) }
         var deliveryAddress by remember(selectedZoneId) {
             mutableStateOf(quickLandmarks.firstOrNull().orEmpty())
@@ -225,7 +236,7 @@ fun CartScreen(
         var notes by remember { mutableStateOf("") }
 
         val subtotal = cartItems.sumOf { it.menuItem.priceEgp * it.quantity }
-        val deliveryFee = activeZone.deliveryFeeEgp
+        val deliveryFee = activeBatchRun?.batchFeeEgp ?: activeZone.deliveryFeeEgp
         val serviceFee = 5.0
         val total = subtotal + deliveryFee + serviceFee
         val totalQty = cartItems.sumOf { it.quantity }
@@ -300,6 +311,77 @@ fun CartScreen(
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                if (activeBatchRun != null) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("cart_batch_run_card"),
+                            colors = CardDefaults.cardColors(containerColor = StatusSuccessContainer),
+                            border = BorderStroke(1.dp, StatusSuccess.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        color = StatusSuccess,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DirectionsBus,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier
+                                                .padding(7.dp)
+                                                .size(18.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = strings.fathallaBatchCartTitle,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = StatusSuccess,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${activeBatchRun.localizedTitle(lang)} · ${activeBatchRun.departureTimeLabel}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = StatusSuccess,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = activeBatchRun.localizedRoute(lang),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = StatusSuccess
+                                )
+                                Text(
+                                    text = "${activeBatchRun.batchFeeEgp.roundToInt()} ${strings.egp} · ${strings.fathallaBatchSavingsNote}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = StatusSuccess,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                OutlinedButton(
+                                    onClick = onClearBatchRun,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("cart_clear_batch_run")
+                                ) {
+                                    Text(strings.fathallaBatchSwitchDirectBtn)
+                                }
                             }
                         }
                     }
@@ -539,14 +621,30 @@ fun CartScreen(
                                 text = strings.handoffLabel,
                                 style = MaterialTheme.typography.labelLarge
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(HandoffMode.DOORSTEP, HandoffMode.GATE_HANDOFF).forEach { mode ->
-                                    FilterChip(
-                                        selected = handoffMode == mode,
-                                        onClick = { handoffMode = mode },
-                                        label = { Text(strings.handoffLabel(mode, lang)) },
-                                        modifier = Modifier.testTag("cart_handoff_${mode.name.lowercase()}")
+                            if (activeBatchRun != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("cart_handoff_fathalla_batch")
+                                ) {
+                                    Text(
+                                        text = "${strings.handoffLabel(HandoffMode.FATHALLA_BATCH, lang)} · ${activeBatchRun.departureTimeLabel}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                     )
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(HandoffMode.DOORSTEP, HandoffMode.GATE_HANDOFF).forEach { mode ->
+                                        FilterChip(
+                                            selected = handoffMode == mode,
+                                            onClick = { handoffMode = mode },
+                                            label = { Text(strings.handoffLabel(mode, lang)) },
+                                            modifier = Modifier.testTag("cart_handoff_${mode.name.lowercase()}")
+                                        )
+                                    }
                                 }
                             }
 
@@ -638,7 +736,7 @@ fun CartScreen(
                                             color = StatusSuccess
                                         )
                                         Text(
-                                            text = "${strings.handoffLabel(handoffMode, lang)} · ${strings.paymentLabel(paymentMethod, lang)}",
+                                            text = "${strings.handoffLabel(effectiveHandoffMode, lang)} · ${strings.paymentLabel(paymentMethod, lang)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = StatusSuccess.copy(alpha = 0.85f)
                                         )
@@ -694,7 +792,7 @@ fun CartScreen(
                             cleanAddr.isNotEmpty() -> cleanAddr
                             else -> cleanNotes
                         }
-                        onPlaceOrder(handoffMode, paymentMethod, combinedNotes)
+                        onPlaceOrder(effectiveHandoffMode, paymentMethod, combinedNotes)
                     },
                     enabled = !isBusy,
                     modifier = Modifier

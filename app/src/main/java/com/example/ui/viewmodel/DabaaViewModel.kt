@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.DabaaLocalStorage
 import com.example.data.DabaaRepository
 import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -50,7 +52,8 @@ class DabaaViewModel(
     private val displayName: String,
     private val initialLanguage: AppLanguage = AppLanguage.AR,
     private val initialZoneId: String = "dabaa_center",
-    private val initialRole: WorkspaceRole = WorkspaceRole.CUSTOMER
+    private val initialRole: WorkspaceRole = WorkspaceRole.CUSTOMER,
+    private val localStorage: DabaaLocalStorage? = null
 ) : ViewModel() {
 
     private val _selectedLanguage = MutableStateFlow(initialLanguage)
@@ -82,19 +85,44 @@ class DabaaViewModel(
     private val _trackedOrderId = MutableStateFlow<String?>(null)
     val trackedOrderId: StateFlow<String?> = _trackedOrderId.asStateFlow()
 
+    private val _selectedBatchRunId = MutableStateFlow<String?>(null)
+    val selectedBatchRunId: StateFlow<String?> = _selectedBatchRunId.asStateFlow()
+
     private val _uiMessage = MutableStateFlow<String?>(null)
     val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _isUsingOfflineOrdersCache = MutableStateFlow(false)
+    val isUsingOfflineOrdersCache: StateFlow<Boolean> = _isUsingOfflineOrdersCache.asStateFlow()
+
+    private val _cachedRecentOrders = MutableStateFlow<List<DeliveryOrder>>(emptyList())
+
     private var syncedProfilePrefs = false
+
+    private val resilientOrdersFlow: Flow<List<DeliveryOrder>> =
+        repository.observeOrders(currentUserId)
+            .onEach { liveOrders ->
+                _isUsingOfflineOrdersCache.value = false
+                _cachedRecentOrders.value = liveOrders
+                localStorage?.saveRecentOrders(currentUserId, liveOrders)
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val cached = localStorage?.loadRecentOrders(currentUserId) ?: _cachedRecentOrders.value
+                _isUsingOfflineOrdersCache.value = cached.isNotEmpty()
+                emit(cached)
+            }
 
     val marketplaceState: StateFlow<UiState<MarketplaceSnapshot>> = combine(
         repository.observeUserProfile(currentUserId),
         repository.observeMerchants(currentUserId),
         repository.observeMenuItems(currentUserId),
-        repository.observeOrders(currentUserId),
+        resilientOrdersFlow,
         repository.observeFinanceConfig(currentUserId),
         repository.observeReviews(currentUserId)
     ) { values ->
@@ -133,7 +161,44 @@ class DabaaViewModel(
         )
 
     init {
+        restoreLocalState()
         bootstrap()
+    }
+
+    private fun restoreLocalState() {
+        val storage = localStorage ?: return
+        viewModelScope.launch {
+            val cachedCart = storage.loadCart(currentUserId)
+            if (cachedCart != null && _cartItems.value.isEmpty()) {
+                _cartMerchant.value = cachedCart.merchant
+                _cartItems.value = cachedCart.items
+                _selectedBatchRunId.value = cachedCart.selectedBatchRunId
+                if (!cachedCart.selectedZoneId.isNullOrBlank()) {
+                    _selectedZoneId.value = cachedCart.selectedZoneId
+                }
+            }
+            val cachedOrders = storage.loadRecentOrders(currentUserId)
+            if (cachedOrders.isNotEmpty()) {
+                _cachedRecentOrders.value = cachedOrders
+            }
+        }
+    }
+
+    private fun persistCartLocally() {
+        val storage = localStorage ?: return
+        val merchant = _cartMerchant.value
+        val items = _cartItems.value
+        val batchId = _selectedBatchRunId.value
+        val zoneId = _selectedZoneId.value
+        viewModelScope.launch {
+            storage.saveCart(
+                userId = currentUserId,
+                merchant = merchant,
+                items = items,
+                selectedBatchRunId = batchId,
+                selectedZoneId = zoneId
+            )
+        }
     }
 
     fun bootstrap() {
@@ -203,6 +268,9 @@ class DabaaViewModel(
 
     fun setZone(zoneId: String) {
         _selectedZoneId.value = zoneId
+        if (_cartItems.value.isNotEmpty()) {
+            persistCartLocally()
+        }
         viewModelScope.launch {
             repository.updateUserPreferences(currentUserId, defaultZoneId = zoneId)
         }
@@ -219,6 +287,11 @@ class DabaaViewModel(
     fun addToCart(merchant: Merchant, item: MenuItem) {
         if (_cartMerchant.value?.id != null && _cartMerchant.value?.id != merchant.id) {
             _cartItems.value = emptyList()
+            if (merchant.id != "m_fathalla_km136") {
+                _selectedBatchRunId.value = null
+            }
+        } else if (merchant.id != "m_fathalla_km136") {
+            _selectedBatchRunId.value = null
         }
         _cartMerchant.value = merchant
 
@@ -231,6 +304,14 @@ class DabaaViewModel(
             current.add(CartItem(item, 1))
         }
         _cartItems.value = current
+        persistCartLocally()
+    }
+
+    fun selectBatchRun(runId: String?) {
+        _selectedBatchRunId.value = runId
+        if (_cartMerchant.value?.id == "m_fathalla_km136" && _cartItems.value.isNotEmpty()) {
+            persistCartLocally()
+        }
     }
 
     fun updateCartQuantity(itemId: String, delta: Int) {
@@ -248,6 +329,7 @@ class DabaaViewModel(
         if (current.isEmpty()) {
             _cartMerchant.value = null
         }
+        persistCartLocally()
     }
 
     fun openCart() {
@@ -269,6 +351,10 @@ class DabaaViewModel(
     fun clearCart() {
         _cartItems.value = emptyList()
         _cartMerchant.value = null
+        _selectedBatchRunId.value = null
+        localStorage?.let { storage ->
+            viewModelScope.launch { storage.clearCart(currentUserId) }
+        }
     }
 
     fun reorderFromOrder(
@@ -332,9 +418,11 @@ class DabaaViewModel(
 
         _cartMerchant.value = merchant
         _cartItems.value = matchedCartItems
+        _selectedBatchRunId.value = order.batchRunId.takeIf { it.isNotBlank() }
         if (order.zoneId.isNotBlank() && DabaaSeedCatalog.zones.any { it.id == order.zoneId }) {
             setZone(order.zoneId)
         }
+        persistCartLocally()
         _isCartOpen.value = true
         _uiMessage.value = reorderedToast
         onOpenedCart()
@@ -352,6 +440,7 @@ class DabaaViewModel(
         if (items.isEmpty()) return
 
         val zone: DeliveryZone = DabaaSeedCatalog.zoneById(_selectedZoneId.value)
+        val activeBatchId = if (merchant.id == "m_fathalla_km136") _selectedBatchRunId.value.orEmpty() else ""
 
         viewModelScope.launch {
             _isBusy.value = true
@@ -363,7 +452,8 @@ class DabaaViewModel(
                 handoffMode = handoffMode,
                 paymentMethod = paymentMethod,
                 customerNotes = notes,
-                lang = _selectedLanguage.value
+                lang = _selectedLanguage.value,
+                batchRunId = activeBatchId
             )
             _isBusy.value = false
             res.onSuccess { orderId ->

@@ -50,6 +50,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -79,6 +80,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.AppThemeMode
+import com.example.data.DabaaLocalStorage
 import com.example.data.DabaaRepository
 import com.example.data.OnboardingPreferences
 import com.example.data.OnboardingState
@@ -339,7 +341,8 @@ fun AppNavigation(
                                 displayName = resolvedName,
                                 initialLanguage = onboardingState.language,
                                 initialZoneId = onboardingState.defaultZoneId,
-                                initialRole = selectedAccountType
+                                initialRole = selectedAccountType,
+                                localStorage = DabaaLocalStorage(app.applicationContext)
                             )
                         }
                     }
@@ -393,10 +396,12 @@ fun DabaaMainShell(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val cartMerchant by viewModel.cartMerchant.collectAsStateWithLifecycle()
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
+    val selectedBatchRunId by viewModel.selectedBatchRunId.collectAsStateWithLifecycle()
     val isCartOpen by viewModel.isCartOpen.collectAsStateWithLifecycle()
     val trackedOrderId by viewModel.trackedOrderId.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val isUsingOfflineOrdersCache by viewModel.isUsingOfflineOrdersCache.collectAsStateWithLifecycle()
 
     val strings = stringsFor(lang)
     val layoutDirection = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -626,7 +631,23 @@ fun DabaaMainShell(
                             .fillMaxSize(),
                         contentAlignment = Alignment.TopCenter
                     ) {
-                        Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                        Column(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                            if (isUsingOfflineOrdersCache && accountRole == WorkspaceRole.CUSTOMER && (activeTab == 1 || activeTab == 2)) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("offline_orders_cache_banner")
+                                ) {
+                                    Text(
+                                        text = strings.offlineOrdersCacheNotice,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             when (val current = state) {
                                 is UiState.Loading -> {
                                     Box(
@@ -673,11 +694,13 @@ fun DabaaMainShell(
                                                     selectedZoneId = selectedZoneId,
                                                     cartMerchant = cartMerchant,
                                                     cartItems = cartItems,
+                                                    selectedBatchRunId = selectedBatchRunId,
                                                     isBusy = isBusy,
                                                     onBack = { viewModel.closeCart() },
                                                     onZoneChange = viewModel::setZone,
                                                     onUpdateCartQty = viewModel::updateCartQuantity,
                                                     onClearCart = viewModel::clearCart,
+                                                    onClearBatchRun = { viewModel.selectBatchRun(null) },
                                                     onPlaceOrder = { handoff, payment, notes ->
                                                         viewModel.placeOrder(
                                                             handoffMode = handoff,
@@ -764,6 +787,8 @@ fun DabaaMainShell(
                                                     cartMerchant = cartMerchant,
                                                     cartItems = cartItems,
                                                     reviews = snapshot.reviews,
+                                                    orders = snapshot.orders,
+                                                    selectedBatchRunId = selectedBatchRunId,
                                                     isBusy = isBusy,
                                                     onLanguageChange = { selectedLang ->
                                                         viewModel.setLanguage(selectedLang)
@@ -772,6 +797,7 @@ fun DabaaMainShell(
                                                     onZoneChange = viewModel::setZone,
                                                     onCategoryChange = viewModel::setCategory,
                                                     onSearchChange = viewModel::setSearchQuery,
+                                                    onSelectBatchRun = viewModel::selectBatchRun,
                                                     onAddToCart = viewModel::addToCart,
                                                     onUpdateCartQty = viewModel::updateCartQuantity,
                                                     onOpenCart = { viewModel.openCart() },
@@ -853,6 +879,7 @@ fun DabaaMainShell(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }

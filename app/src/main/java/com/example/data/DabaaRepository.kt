@@ -479,7 +479,8 @@ class DabaaRepository(
         handoffMode: HandoffMode,
         paymentMethod: PaymentMethod,
         customerNotes: String,
-        lang: AppLanguage
+        lang: AppLanguage,
+        batchRunId: String = ""
     ): Result<String> {
         val path = "users/$userId/orders"
         return try {
@@ -490,11 +491,14 @@ class DabaaRepository(
                 "Merchant not active for orders"
             }
 
+            val cleanBatchId = batchRunId.trim().take(60)
+            val batchRun = if (cleanBatchId.isNotEmpty()) DabaaSeedCatalog.batchRunById(cleanBatchId) else null
+            val effectiveHandoff = if (batchRun != null) HandoffMode.FATHALLA_BATCH else handoffMode
             val subtotal = cartItems.sumOf { it.menuItem.priceEgp * it.quantity }.coerceAtLeast(1.0)
-            val deliveryFee = zone.deliveryFeeEgp
+            val deliveryFee = batchRun?.batchFeeEgp ?: zone.deliveryFeeEgp
             val serviceFee = 5.0
             val commission = subtotal * merchant.commissionRate
-            val driverPayout = zone.driverPayoutEgp
+            val driverPayout = if (batchRun != null) zone.driverPayoutEgp.coerceAtLeast(25.0) else zone.driverPayoutEgp
             val totalCustomer = subtotal + deliveryFee + serviceFee
             val itemCount = cartItems.sumOf { it.quantity }.toLong().coerceIn(1L, 100L)
             val summary = cartItems.joinToString(", ") {
@@ -509,7 +513,7 @@ class DabaaRepository(
                     "merchantName" to merchant.localizedName(lang).take(100),
                     "zoneId" to zone.id,
                     "zoneName" to zone.localizedName(lang).take(100),
-                    "handoffMode" to handoffMode.name,
+                    "handoffMode" to effectiveHandoff.name,
                     "paymentMethod" to paymentMethod.name,
                     "status" to OrderStatus.PENDING.name,
                     "itemsSummary" to summary,
@@ -521,7 +525,7 @@ class DabaaRepository(
                     "driverPayoutEgp" to driverPayout,
                     "totalCustomerEgp" to totalCustomer,
                     "customerNotes" to customerNotes.trim().take(300),
-                    "batchRunId" to "",
+                    "batchRunId" to cleanBatchId,
                     "ratingStars" to 0L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()

@@ -125,6 +125,31 @@ data class DeliveryZone(
     }
 }
 
+data class FathallaBatchRun(
+    val id: String,
+    val titleAr: String,
+    val titleEn: String,
+    val titleRu: String,
+    val departureTimeLabel: String,
+    val routeAr: String,
+    val routeEn: String,
+    val routeRu: String,
+    val batchFeeEgp: Double = 30.0,
+    val capacitySpots: Int = 12
+) {
+    fun localizedTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> titleAr
+        AppLanguage.EN -> titleEn
+        AppLanguage.RU -> titleRu
+    }
+
+    fun localizedRoute(lang: AppLanguage): String = when (lang) {
+        AppLanguage.AR -> routeAr
+        AppLanguage.EN -> routeEn
+        AppLanguage.RU -> routeRu
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -239,10 +264,7 @@ data class DeliveryOrder(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun statusEnum(): OrderStatus = OrderStatus.fromRaw(status)
-    fun handoffEnum(): HandoffMode {
-        val raw = HandoffMode.fromRaw(handoffMode)
-        return if (raw == HandoffMode.FATHALLA_BATCH) HandoffMode.DOORSTEP else raw
-    }
+    fun handoffEnum(): HandoffMode = HandoffMode.fromRaw(handoffMode)
     fun paymentEnum(): PaymentMethod = PaymentMethod.fromRaw(paymentMethod)
     fun platformRevenueEgp(): Double = commissionEgp + deliveryFeeEgp + serviceFeeEgp
     fun estimatedContributionEgp(): Double = platformRevenueEgp() - driverPayoutEgp - 8.0

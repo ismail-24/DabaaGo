@@ -244,7 +244,9 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
 
     var isSignUpMode by rememberSaveable { mutableStateOf(false) }
     var fullNameInput by rememberSaveable(initialDisplayName) { mutableStateOf(initialDisplayName) }
@@ -643,12 +645,17 @@ fun AuthScreen(
 
                 Button(
                     onClick = {
+                        val cm = credentialManager
+                        if (cm == null) {
+                            errorMessage = "Google Sign-In service is unavailable on this device."
+                            return@Button
+                        }
                         isLoading = true
                         errorMessage = null
                         val chosenRole = activeRole ?: WorkspaceRole.CUSTOMER
                         onGoogleSignInClicked(
                             context = context,
-                            credentialManager = credentialManager,
+                            credentialManager = cm,
                             onBeforeLaunch = {
                                 onAccountTypeSelected(chosenRole)
                                 onSaveSetupDraft(

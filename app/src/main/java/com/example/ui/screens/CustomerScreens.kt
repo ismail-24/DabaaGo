@@ -27,7 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalPharmacy
@@ -118,11 +120,14 @@ fun CustomerExploreScreen(
     cartMerchant: Merchant?,
     cartItems: List<CartItem>,
     reviews: List<StoreReview> = emptyList(),
+    orders: List<DeliveryOrder> = emptyList(),
+    selectedBatchRunId: String? = null,
     isBusy: Boolean = false,
     onLanguageChange: (AppLanguage) -> Unit,
     onZoneChange: (String) -> Unit,
     onCategoryChange: (MerchantCategory?) -> Unit,
     onSearchChange: (String) -> Unit,
+    onSelectBatchRun: (String?) -> Unit = {},
     onAddToCart: (Merchant, MenuItem) -> Unit,
     onUpdateCartQty: (String, Int) -> Unit,
     onOpenCart: () -> Unit,
@@ -515,6 +520,279 @@ fun CustomerExploreScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Fathalla Market Scheduled Batch Trips (رحلات فتح الله المجمعة)
+            if (searchQuery.isBlank() && selectedCategory == null) {
+                item {
+                    val fathallaMerchant = remember(merchants) {
+                        merchants.firstOrNull {
+                            it.id == "m_fathalla_km136" &&
+                                it.openForOrders &&
+                                it.ownershipEnum() != OwnershipType.REQUIRES_APPROVAL
+                        }
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag("fathalla_batch_section")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DirectionsBus,
+                                    contentDescription = strings.fathallaBatchSectionTitle,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.fathallaBatchSectionTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = strings.fathallaBatchSectionSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("fathalla_batch_runs_carousel"),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            DabaaSeedCatalog.fathallaBatchRuns.forEach { run ->
+                                val isSelected = selectedBatchRunId == run.id
+                                val bookedCount = remember(orders, run.id) {
+                                    orders.count {
+                                        it.batchRunId == run.id && it.statusEnum() != OrderStatus.CANCELLED
+                                    }
+                                }
+                                val progress = (bookedCount.toFloat() / run.capacitySpots.coerceAtLeast(1).toFloat())
+                                    .coerceIn(0f, 1f)
+
+                                Card(
+                                    modifier = Modifier
+                                        .width(276.dp)
+                                        .testTag("fathalla_batch_card_${run.id}")
+                                        .clickable {
+                                            onSelectBatchRun(run.id)
+                                            if (fathallaMerchant != null) {
+                                                activeStoreId = fathallaMerchant.id
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        }
+                                    ),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                        }
+                                    ),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 2.dp)
+                                ) {
+                                    Column {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(84.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.img_fathalla_run),
+                                                contentDescription = run.localizedTitle(lang),
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                Color(0x55000000),
+                                                                Color(0xC00A303C)
+                                                            )
+                                                        )
+                                                    )
+                                            )
+                                            Surface(
+                                                color = Color(0xCCFFFFFF),
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = strings.fathallaBatchBadge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = CoastalTeal,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                color = Color(0xDD0B4F6C),
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Schedule,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Text(
+                                                        text = "${strings.fathallaBatchDepartureLabel}: ${run.departureTimeLabel}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = run.localizedTitle(lang),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = run.localizedRoute(lang),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    color = StatusSuccessContainer,
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${run.batchFeeEgp.roundToInt()} ${strings.egp} · ${strings.fathallaBatchSavingsNote}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = StatusSuccess,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "$bookedCount/${run.capacitySpots} ${strings.fathallaBatchBookedCountSuffix}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                LinearProgressIndicator(
+                                                    progress = { progress },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                )
+                                            }
+
+                                            if (isSelected) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (fathallaMerchant != null) {
+                                                            activeStoreId = fathallaMerchant.id
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(48.dp)
+                                                        .testTag("fathalla_batch_select_${run.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CheckCircle,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = strings.fathallaBatchSelectedBtn,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            } else {
+                                                Button(
+                                                    onClick = {
+                                                        onSelectBatchRun(run.id)
+                                                        if (fathallaMerchant != null) {
+                                                            activeStoreId = fathallaMerchant.id
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(48.dp)
+                                                        .testTag("fathalla_batch_select_${run.id}")
+                                                ) {
+                                                    Text(
+                                                        text = strings.fathallaBatchBookBtn,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

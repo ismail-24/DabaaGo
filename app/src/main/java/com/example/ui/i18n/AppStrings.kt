@@ -299,6 +299,18 @@ interface DabaaStrings {
     val driverCheckpoint4Title: String
     val driverNoActiveRouteTitle: String
     val driverNoActiveRouteDesc: String
+    val fathallaBatchSectionTitle: String
+    val fathallaBatchSectionSubtitle: String
+    val fathallaBatchBadge: String
+    val fathallaBatchSavingsNote: String
+    val fathallaBatchBookBtn: String
+    val fathallaBatchSelectedBtn: String
+    val fathallaBatchBookedCountSuffix: String
+    val fathallaBatchCartTitle: String
+    val fathallaBatchSwitchDirectBtn: String
+    val fathallaBatchDepartureLabel: String
+    val cartSavedLocallyLabel: String
+    val offlineOrdersCacheNotice: String
 
     fun roleLabel(role: WorkspaceRole): String = when (role) {
         WorkspaceRole.CUSTOMER -> roleCustomerTitle
@@ -347,9 +359,9 @@ interface DabaaStrings {
             AppLanguage.RU -> "У КПП / ворот"
         }
         HandoffMode.FATHALLA_BATCH -> when (lang) {
-            AppLanguage.AR -> "لباب الشقة/المنزل"
-            AppLanguage.EN -> "Doorstep"
-            AppLanguage.RU -> "До двери"
+            AppLanguage.AR -> "توصيل رحلة فتح الله المجمعة"
+            AppLanguage.EN -> "Fathalla Batch Trip"
+            AppLanguage.RU -> "Сборный рейс Fathalla"
         }
     }
 
@@ -751,6 +763,18 @@ private object ArDabaaStrings : DabaaStrings {
     override val driverCheckpoint4Title = "تسليم الطلب وتأكيد التحصيل"
     override val driverNoActiveRouteTitle = "خريطة نطاقات التوصيل في الضبعة"
     override val driverNoActiveRouteDesc = "لا توجد رحلة نشطة حالياً — اضغط على أي نطاق بالخريطة لمعرفة المسافة وأجر المندوب."
+    override val fathallaBatchSectionTitle = "رحلات فتح الله المجمعة (ك 136)"
+    override val fathallaBatchSectionSubtitle = "اطلب مع الرحلة المجمعة من سيدي عبد الرحمن إلى الضبعة والمدينة السكنية بتوصيل مخفض 30 ج.م"
+    override val fathallaBatchBadge = "رحلة مجمعة · توفير 25 ج.م"
+    override val fathallaBatchSavingsNote = "بدلاً من 55 ج.م للتوصيل الفردي"
+    override val fathallaBatchBookBtn = "احجز في الرحلة"
+    override val fathallaBatchSelectedBtn = "مختارة للطلب"
+    override val fathallaBatchBookedCountSuffix = "طلبات محجوزة"
+    override val fathallaBatchCartTitle = "مرتبط برحلة فتح الله المجمعة"
+    override val fathallaBatchSwitchDirectBtn = "تبديل لتوصيل مباشر"
+    override val fathallaBatchDepartureLabel = "موعد التحرك"
+    override val cartSavedLocallyLabel = "محفوظة محلياً (DataStore)"
+    override val offlineOrdersCacheNotice = "يتم عرض الطلبات الأخيرة المحفوظة محلياً لحين عودة الاتصال"
 }
 
 @Immutable
@@ -1044,6 +1068,18 @@ private object EnDabaaStrings : DabaaStrings {
     override val driverCheckpoint4Title = "Complete Handoff & Settlement"
     override val driverNoActiveRouteTitle = "El Dabaa Interactive Street Map"
     override val driverNoActiveRouteDesc = "No active order selected — tap any zone marker on the map to inspect distance and payout."
+    override val fathallaBatchSectionTitle = "Fathalla Market Batch Trips (Km 136)"
+    override val fathallaBatchSectionSubtitle = "Join a scheduled batch run from Sidi Abdel Rahman to El Dabaa & New Residential City for 30 EGP"
+    override val fathallaBatchBadge = "Batch Trip · Save 25 EGP"
+    override val fathallaBatchSavingsNote = "Instead of 55 EGP direct trip"
+    override val fathallaBatchBookBtn = "Book Batch Trip"
+    override val fathallaBatchSelectedBtn = "Trip Selected"
+    override val fathallaBatchBookedCountSuffix = "orders joined"
+    override val fathallaBatchCartTitle = "Fathalla Batch Trip Assigned"
+    override val fathallaBatchSwitchDirectBtn = "Use Direct Delivery"
+    override val fathallaBatchDepartureLabel = "Departs"
+    override val cartSavedLocallyLabel = "Saved locally (DataStore)"
+    override val offlineOrdersCacheNotice = "Showing locally cached recent orders until connection resumes"
 }
 
 @Immutable
@@ -1337,4 +1373,16 @@ private object RuDabaaStrings : DabaaStrings {
     override val driverCheckpoint4Title = "Передача заказа и расчёт"
     override val driverNoActiveRouteTitle = "Интерактивная карта доставки Эль-Дабаа"
     override val driverNoActiveRouteDesc = "Нет активного заказа — нажимайте на точки карты для просмотра деталей зоны."
+    override val fathallaBatchSectionTitle = "Сборные рейсы Fathalla Market (136 км)"
+    override val fathallaBatchSectionSubtitle = "Присоединяйтесь к сборному рейсу в Эль-Дабаа и Новый город со скидкой на доставку — 30 EGP"
+    override val fathallaBatchBadge = "Сборный рейс · Экономия 25 EGP"
+    override val fathallaBatchSavingsNote = "Вместо 55 EGP за отдельный рейс"
+    override val fathallaBatchBookBtn = "Выбрать рейс"
+    override val fathallaBatchSelectedBtn = "Рейс выбран"
+    override val fathallaBatchBookedCountSuffix = "заказов в рейсе"
+    override val fathallaBatchCartTitle = "Выбран сборный рейс Fathalla"
+    override val fathallaBatchSwitchDirectBtn = "Обычная доставка"
+    override val fathallaBatchDepartureLabel = "Отправление"
+    override val cartSavedLocallyLabel = "Сохранено локально (DataStore)"
+    override val offlineOrdersCacheNotice = "Показаны сохранённые заказы до восстановления сети"
 }

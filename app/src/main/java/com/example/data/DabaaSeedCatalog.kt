@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.model.DeliveryZone
+import com.example.model.FathallaBatchRun
 import com.example.model.HandoffMode
 import com.example.model.MerchantCategory
 import com.example.model.OwnershipType
@@ -65,6 +66,48 @@ object DabaaSeedCatalog {
 
     fun zoneById(zoneId: String): DeliveryZone =
         zones.firstOrNull { it.id == zoneId } ?: zones.first()
+
+    val fathallaBatchRuns: List<FathallaBatchRun> = listOf(
+        FathallaBatchRun(
+            id = "fathalla_morning_10am",
+            titleAr = "رحلة الصباح المجمعة",
+            titleEn = "Morning Batch Run",
+            titleRu = "Утренний сборный рейс",
+            departureTimeLabel = "10:00 AM",
+            routeAr = "ك 136 سيدي عبد الرحمن ← وسط الضبعة والمدينة السكنية",
+            routeEn = "Km 136 Fathalla → El Dabaa Center & New City",
+            routeRu = "136 км Fathalla → Эль-Дабаа и Новый город",
+            batchFeeEgp = 30.0,
+            capacitySpots = 12
+        ),
+        FathallaBatchRun(
+            id = "fathalla_afternoon_2pm",
+            titleAr = "رحلة الظهيرة المجمعة",
+            titleEn = "Afternoon Batch Run",
+            titleRu = "Дневной сборный рейс",
+            departureTimeLabel = "02:30 PM",
+            routeAr = "ك 136 سيدي عبد الرحمن ← المدينة السكنية وبوابات المشروع",
+            routeEn = "Km 136 Fathalla → New Residential City & Gates",
+            routeRu = "136 км Fathalla → Новый город и КПП сектора",
+            batchFeeEgp = 30.0,
+            capacitySpots = 10
+        ),
+        FathallaBatchRun(
+            id = "fathalla_evening_6pm",
+            titleAr = "رحلة المساء الشاملة",
+            titleEn = "Evening Express Batch",
+            titleRu = "Вечерний сборный рейс",
+            departureTimeLabel = "06:30 PM",
+            routeAr = "ك 136 سيدي عبد الرحمن ← كل مناطق الضبعة والمدينة الجديدة",
+            routeEn = "Km 136 Fathalla → All El Dabaa & New City Zones",
+            routeRu = "136 км Fathalla → Все зоны Эль-Дабаа и Новый город",
+            batchFeeEgp = 30.0,
+            capacitySpots = 15
+        )
+    )
+
+    fun batchRunById(runId: String): FathallaBatchRun? =
+        fathallaBatchRuns.firstOrNull { it.id == runId }
 
     data class SeedMerchant(
         val id: String,
