@@ -25,17 +25,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalPharmacy
-import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -43,12 +41,11 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -59,9 +56,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,17 +80,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
-import com.example.model.BatchRunStatus
 import com.example.model.CartItem
 import com.example.model.DeliveryOrder
-import com.example.model.FathallaBatchRun
-import com.example.model.HandoffMode
 import com.example.model.MenuItem
 import com.example.model.Merchant
 import com.example.model.MerchantCategory
 import com.example.model.OrderStatus
 import com.example.model.OwnershipType
-import com.example.model.PaymentMethod
 import com.example.model.ReviewTargetType
 import com.example.model.StoreReview
 import com.example.ui.i18n.DabaaStrings
@@ -104,6 +99,13 @@ import com.example.ui.theme.StatusWarning
 import com.example.ui.theme.StatusWarningContainer
 import kotlin.math.roundToInt
 
+private enum class CustomerAreaFilter {
+    ALL,
+    DABAA_CITY,
+    NEW_RESIDENTIAL,
+    SIDI_ABDEL_RAHMAN
+}
+
 @Composable
 fun CustomerExploreScreen(
     lang: AppLanguage,
@@ -113,33 +115,37 @@ fun CustomerExploreScreen(
     searchQuery: String,
     merchants: List<Merchant>,
     menuItems: List<MenuItem>,
-    batchRuns: List<FathallaBatchRun>,
     cartMerchant: Merchant?,
     cartItems: List<CartItem>,
-    selectedBatchRun: FathallaBatchRun?,
     reviews: List<StoreReview> = emptyList(),
     isBusy: Boolean = false,
     onLanguageChange: (AppLanguage) -> Unit,
     onZoneChange: (String) -> Unit,
     onCategoryChange: (MerchantCategory?) -> Unit,
     onSearchChange: (String) -> Unit,
-    onAddToCart: (Merchant, MenuItem, FathallaBatchRun?) -> Unit,
+    onAddToCart: (Merchant, MenuItem) -> Unit,
     onUpdateCartQty: (String, Int) -> Unit,
-    onSelectBatchRun: (FathallaBatchRun?) -> Unit,
     onOpenCart: () -> Unit,
     onSubmitReview: (merchantId: String, menuItemId: String, targetType: ReviewTargetType, targetName: String, stars: Int, comment: String, onDone: () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
     onMarkReviewHelpful: (String) -> Unit = {},
     onDeleteReview: (String, String) -> Unit = { _, _ -> }
 ) {
     var activeStoreId by remember { mutableStateOf<String?>(null) }
+    var areaFilter by remember { mutableStateOf(CustomerAreaFilter.ALL) }
     val activeStore = remember(activeStoreId, merchants) {
         activeStoreId?.let { id -> merchants.firstOrNull { it.id == id } }
     }
 
     val activeZone = remember(selectedZoneId) { DabaaSeedCatalog.zoneById(selectedZoneId) }
-    val filteredMerchants = remember(merchants, selectedCategory, searchQuery, menuItems) {
+    val filteredMerchants = remember(merchants, selectedCategory, searchQuery, menuItems, areaFilter) {
         val q = searchQuery.trim().lowercase()
         merchants.filter { m ->
+            val matchesArea = when (areaFilter) {
+                CustomerAreaFilter.ALL -> true
+                CustomerAreaFilter.DABAA_CITY -> m.zoneId == "dabaa_center"
+                CustomerAreaFilter.NEW_RESIDENTIAL -> m.zoneId == "new_residential" || m.zoneId == "npp_housing_gate"
+                CustomerAreaFilter.SIDI_ABDEL_RAHMAN -> m.zoneId == "sidi_abdel_rahman"
+            }
             val matchesCat = selectedCategory == null || m.categoryEnum() == selectedCategory
             val matchesSearch = q.isEmpty() ||
                 m.nameAr.lowercase().contains(q) ||
@@ -152,15 +158,8 @@ fun CustomerExploreScreen(
                             item.nameRu.lowercase().contains(q)
                         )
                 }
-            matchesCat && matchesSearch
+            matchesArea && matchesCat && matchesSearch
         }
-    }
-
-    val openBatchRuns = remember(batchRuns) {
-        batchRuns.filter { it.statusEnum() == BatchRunStatus.OPEN && it.remainingSlots() > 0L }
-    }
-    val fathallaMerchant = remember(merchants) {
-        merchants.firstOrNull { it.categoryEnum() == MerchantCategory.FATHALLA_BATCH }
     }
 
     val openMerchantsById = remember(merchants) {
@@ -185,13 +184,13 @@ fun CustomerExploreScreen(
     val sectionDescriptors = remember(lang, strings, merchants, isDark) {
         listOf(
             HomeSectionDescriptor(
-                category = MerchantCategory.FATHALLA_BATCH,
-                title = strings.categoryLabel(MerchantCategory.FATHALLA_BATCH, lang),
-                subtitle = strings.sectionSubFathalla,
-                icon = Icons.Default.LocalShipping,
-                accentColor = if (isDark) Color(0xFF7FD2E6) else Color(0xFF0F4E60),
-                containerColor = if (isDark) Color(0xFF103744) else Color(0xFFE1F2F6),
-                storeCount = merchants.count { it.categoryEnum() == MerchantCategory.FATHALLA_BATCH }
+                category = MerchantCategory.SUPERMARKET,
+                title = strings.categoryLabel(MerchantCategory.SUPERMARKET, lang),
+                subtitle = strings.sectionSubSupermarket,
+                icon = Icons.Default.ShoppingBag,
+                accentColor = if (isDark) Color(0xFF7ED99A) else Color(0xFF2E6F40),
+                containerColor = if (isDark) Color(0xFF133622) else Color(0xFFE6F4EA),
+                storeCount = merchants.count { it.categoryEnum() == MerchantCategory.SUPERMARKET }
             ),
             HomeSectionDescriptor(
                 category = MerchantCategory.RESTAURANT,
@@ -212,15 +211,6 @@ fun CustomerExploreScreen(
                 storeCount = merchants.count { it.categoryEnum() == MerchantCategory.BAKERY_WATER }
             ),
             HomeSectionDescriptor(
-                category = MerchantCategory.SUPERMARKET,
-                title = strings.categoryLabel(MerchantCategory.SUPERMARKET, lang),
-                subtitle = strings.sectionSubSupermarket,
-                icon = Icons.Default.ShoppingBag,
-                accentColor = if (isDark) Color(0xFF7ED99A) else Color(0xFF2E6F40),
-                containerColor = if (isDark) Color(0xFF133622) else Color(0xFFE6F4EA),
-                storeCount = merchants.count { it.categoryEnum() == MerchantCategory.SUPERMARKET }
-            ),
-            HomeSectionDescriptor(
                 category = MerchantCategory.PHARMACY,
                 title = strings.categoryLabel(MerchantCategory.PHARMACY, lang),
                 subtitle = strings.sectionSubPharmacy,
@@ -232,6 +222,25 @@ fun CustomerExploreScreen(
         )
     }
 
+    val openStoresCount = remember(merchants) {
+        merchants.count { it.openForOrders && it.ownershipEnum() != OwnershipType.REQUIRES_APPROVAL }
+    }
+
+    val reviewsByMerchant = remember(reviews) {
+        reviews.groupBy { it.merchantId }
+    }
+
+    val featuredMerchants = remember(merchants) {
+        merchants
+            .filter { it.openForOrders && it.ownershipEnum() != OwnershipType.REQUIRES_APPROVAL }
+            .sortedWith(
+                compareByDescending<Merchant> {
+                    it.zoneId == "dabaa_center" || it.zoneId == "new_residential"
+                }.thenByDescending { it.rating }
+            )
+            .take(5)
+    }
+
     if (activeStore != null) {
         StoreDetailsScreen(
             merchant = activeStore,
@@ -239,15 +248,12 @@ fun CustomerExploreScreen(
             strings = strings,
             selectedZoneId = selectedZoneId,
             menuItems = menuItems,
-            batchRuns = batchRuns,
-            selectedBatchRun = selectedBatchRun,
             cartMerchant = cartMerchant,
             cartItems = cartItems,
             reviews = reviews,
             isBusy = isBusy,
             onBack = { activeStoreId = null },
             onLanguageChange = onLanguageChange,
-            onSelectBatchRun = { onSelectBatchRun(it) },
             onAddToCart = onAddToCart,
             onUpdateCartQty = onUpdateCartQty,
             onOpenCart = onOpenCart,
@@ -267,79 +273,156 @@ fun CustomerExploreScreen(
                 top = 12.dp,
                 bottom = if (cartItems.isNotEmpty()) 96.dp else 24.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Home Welcome & Quick Trilingual Switcher Banner
+            // Atmospheric Hero Banner with El Dabaa artwork + Language Switcher
             item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_welcome_banner"),
-                    shape = RoundedCornerShape(22.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    if (isDark) listOf(DarkCoastalContainer, CoastalTeal)
-                                    else listOf(CoastalTeal, Color(0xFF176C83))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_dabaa_hero),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = if (isDark) {
+                                            listOf(
+                                                Color(0xD9071A21),
+                                                Color(0xEC0A2E3A),
+                                                Color(0xF50A222B)
+                                            )
+                                        } else {
+                                            listOf(
+                                                Color(0xCC0A3A4A),
+                                                Color(0xE00F4E60),
+                                                Color(0xF00B3D4C)
+                                            )
+                                        }
+                                    )
                                 )
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.homeGreeting,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = strings.storeSectionsSubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFD5EFF5)
-                                    )
-                                }
                                 Surface(
-                                    color = Color(0x33FFFFFF),
-                                    shape = CircleShape
+                                    color = Color(0x2EFFFFFF),
+                                    shape = RoundedCornerShape(50.dp),
+                                    border = BorderStroke(1.dp, Color(0x3DFFFFFF))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Language,
-                                        contentDescription = "Language",
-                                        tint = Color.White,
-                                        modifier = Modifier.padding(10.dp).size(20.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.LocationOn,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFD685),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = strings.heroCoveragePill,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    color = Color(0x331B8A5A),
+                                    shape = RoundedCornerShape(50.dp),
+                                    border = BorderStroke(1.dp, Color(0x667ED99A))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF6EF3A5))
+                                        )
+                                        Text(
+                                            text = "$openStoresCount ${strings.openStoresNowSuffix}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFE6FFF0),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = strings.homeGreeting,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = strings.storeSectionsSubtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFD9F1F7)
+                                )
+                            }
+
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Icon(
+                                    imageVector = Icons.Default.Language,
+                                    contentDescription = null,
+                                    tint = Color(0xFFD5EFF5),
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 AppLanguage.entries.forEach { entry ->
                                     val selected = entry == lang
-                                    Surface(
+                                    Box(
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .testTag("home_lang_${entry.code.lowercase()}")
                                             .clickable { onLanguageChange(entry) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) Color.White else Color(0x28FFFFFF)
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = entry.nativeLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) CoastalTeal else Color.White,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) Color.White else Color(0x28FFFFFF),
+                                            border = if (selected) null else BorderStroke(1.dp, Color(0x33FFFFFF))
+                                        ) {
+                                            Text(
+                                                text = entry.nativeLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) CoastalTeal else Color.White,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -351,36 +434,59 @@ fun CustomerExploreScreen(
             // Zone Picker Card
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("delivery_zone_card"),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(18.dp)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = strings.selectZone,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = strings.selectZone,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = "${activeZone.deliveryFeeEgp.roundToInt()} ${strings.egp}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = strings.selectZone,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.padding(8.dp).size(18.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.selectZone,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = activeZone.localizedName(lang),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "${strings.deliveryShortLabel} ${activeZone.deliveryFeeEgp.roundToInt()} ${strings.egp}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -397,16 +503,63 @@ fun CustomerExploreScreen(
                                 )
                             }
                         }
-                        Text(
-                            text = "${activeZone.distanceLabel} · ${activeZone.localizedAccessNote(lang)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "${activeZone.distanceLabel} · ${activeZone.localizedAccessNote(lang)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Available Store Sections Grid (Fathalla Market, Local Restaurants, Water Delivery, Supermarkets, Pharmacies)
+            // Featured Stores Carousel in El Dabaa & New Residential City
+            if (featuredMerchants.isNotEmpty() && searchQuery.isBlank() && selectedCategory == null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = strings.featuredStoresTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("featured_stores_carousel"),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            featuredMerchants.forEach { merchant ->
+                                val merchantZone = DabaaSeedCatalog.zoneById(merchant.zoneId)
+                                val merchantReviews = reviewsByMerchant[merchant.id].orEmpty()
+                                val liveRating = if (merchantReviews.isNotEmpty()) {
+                                    (merchantReviews.map { it.ratingStars }.average() * 10.0).roundToInt() / 10.0
+                                } else {
+                                    merchant.rating
+                                }
+                                FeaturedMerchantCard(
+                                    merchant = merchant,
+                                    lang = lang,
+                                    strings = strings,
+                                    zoneName = merchantZone.localizedName(lang),
+                                    deliveryFee = merchantZone.deliveryFeeEgp,
+                                    liveRating = liveRating,
+                                    onClick = { activeStoreId = merchant.id }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Available Store Sections Grid (Supermarkets, Local Restaurants, Water & Bakery, Pharmacies)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -430,7 +583,7 @@ fun CustomerExploreScreen(
                         }
                     }
 
-                    // 2-column grid rows for clear scannability
+                    // Symmetrical 2x2 grid
                     val rows = sectionDescriptors.chunked(2)
                     rows.forEach { rowItems ->
                         Row(
@@ -449,131 +602,6 @@ fun CustomerExploreScreen(
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
-                            }
-                            if (rowItems.size == 1) {
-                                // Show "All Stores" card to complete the 3x2 grid symmetrically
-                                AllSectionsCard(
-                                    title = strings.clearFilter,
-                                    totalCount = merchants.size,
-                                    countSuffix = strings.storesCountSuffix,
-                                    selected = selectedCategory == null,
-                                    onClick = { onCategoryChange(null) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Fathalla Sidi Abdel Rahman Scheduled Batch Hero Card
-            if (fathallaMerchant != null && openBatchRuns.isNotEmpty() &&
-                (selectedCategory == null || selectedCategory == MerchantCategory.FATHALLA_BATCH)
-            ) {
-                item {
-                    val featuredRun = openBatchRuns.first()
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("fathalla_batch_card")
-                            .clickable {
-                                onSelectBatchRun(featuredRun)
-                                activeStoreId = fathallaMerchant.id
-                            },
-                        shape = RoundedCornerShape(22.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-                    ) {
-                        Column {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(136.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.img_fathalla_run),
-                                    contentDescription = strings.fathallaBannerTitle,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color(0x33000000), Color(0xCC0D3947))
-                                            )
-                                        )
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(14.dp)
-                                ) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "${strings.nextDeparture}: ${featuredRun.departureWindow}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = strings.fathallaBannerTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = strings.fathallaBannerSub,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${strings.slotsLabel}: ${featuredRun.bookedSlots} / ${featuredRun.maxSlots}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        LinearProgressIndicator(
-                                            progress = {
-                                                (featuredRun.bookedSlots.toFloat() / featuredRun.maxSlots.coerceAtLeast(1L).toFloat())
-                                                    .coerceIn(0f, 1f)
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                        )
-                                    }
-                                    Button(
-                                        onClick = {
-                                            onSelectBatchRun(featuredRun)
-                                            activeStoreId = fathallaMerchant.id
-                                        },
-                                        modifier = Modifier.testTag("order_fathalla_button"),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text(strings.orderBatchNow)
-                                    }
-                                }
                             }
                         }
                     }
@@ -666,15 +694,7 @@ fun CustomerExploreScreen(
                                                 }
                                             } else {
                                                 Button(
-                                                    onClick = {
-                                                        onAddToCart(
-                                                            owner,
-                                                            item,
-                                                            if (owner.categoryEnum() == MerchantCategory.FATHALLA_BATCH) {
-                                                                selectedBatchRun ?: openBatchRuns.firstOrNull()
-                                                            } else null
-                                                        )
-                                                    },
+                                                    onClick = { onAddToCart(owner, item) },
                                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                                     shape = RoundedCornerShape(10.dp),
                                                     modifier = Modifier.height(34.dp)
@@ -691,19 +711,66 @@ fun CustomerExploreScreen(
                 }
             }
 
-            // Search & Directory Header
+            // Search & Area + Category Directory Header
             item {
+                val dabaaCount = remember(merchants) { merchants.count { it.zoneId == "dabaa_center" } }
+                val newResCount = remember(merchants) {
+                    merchants.count { it.zoneId == "new_residential" || it.zoneId == "npp_housing_gate" }
+                }
+                val sidiCount = remember(merchants) {
+                    merchants.count { it.zoneId == "sidi_abdel_rahman" }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = strings.availableStoresTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    Text(
+                        text = strings.areaFilterTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = areaFilter == CustomerAreaFilter.ALL,
+                            onClick = { areaFilter = CustomerAreaFilter.ALL },
+                            label = { Text("${strings.areaFilterAll} (${merchants.size})") },
+                            modifier = Modifier.testTag("area_filter_all")
+                        )
+                        FilterChip(
+                            selected = areaFilter == CustomerAreaFilter.DABAA_CITY,
+                            onClick = { areaFilter = CustomerAreaFilter.DABAA_CITY },
+                            label = { Text("${strings.areaFilterDabaaCity} ($dabaaCount)") },
+                            modifier = Modifier.testTag("area_filter_dabaa")
+                        )
+                        FilterChip(
+                            selected = areaFilter == CustomerAreaFilter.NEW_RESIDENTIAL,
+                            onClick = { areaFilter = CustomerAreaFilter.NEW_RESIDENTIAL },
+                            label = { Text("${strings.areaFilterNewResidential} ($newResCount)") },
+                            modifier = Modifier.testTag("area_filter_new_residential")
+                        )
+                        FilterChip(
+                            selected = areaFilter == CustomerAreaFilter.SIDI_ABDEL_RAHMAN,
+                            onClick = { areaFilter = CustomerAreaFilter.SIDI_ABDEL_RAHMAN },
+                            label = { Text("${strings.areaFilterSidi} ($sidiCount)") },
+                            modifier = Modifier.testTag("area_filter_sidi")
+                        )
+                    }
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchChange,
                         placeholder = { Text(strings.searchHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { onSearchChange("") }) {
@@ -712,7 +779,13 @@ fun CustomerExploreScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("search_input")
@@ -727,14 +800,16 @@ fun CustomerExploreScreen(
                             label = { Text(strings.allCategories) },
                             modifier = Modifier.testTag("cat_all")
                         )
-                        MerchantCategory.entries.forEach { cat ->
-                            FilterChip(
-                                selected = selectedCategory == cat,
-                                onClick = { onCategoryChange(if (selectedCategory == cat) null else cat) },
-                                label = { Text(strings.categoryLabel(cat, lang)) },
-                                modifier = Modifier.testTag("cat_${cat.name.lowercase()}")
-                            )
-                        }
+                        MerchantCategory.entries
+                            .filter { it != MerchantCategory.FATHALLA_BATCH }
+                            .forEach { cat ->
+                                FilterChip(
+                                    selected = selectedCategory == cat,
+                                    onClick = { onCategoryChange(if (selectedCategory == cat) null else cat) },
+                                    label = { Text(strings.categoryLabel(cat, lang)) },
+                                    modifier = Modifier.testTag("cat_${cat.name.lowercase()}")
+                                )
+                            }
                     }
                 }
             }
@@ -764,6 +839,7 @@ fun CustomerExploreScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             OutlinedButton(onClick = {
+                                areaFilter = CustomerAreaFilter.ALL
                                 onSearchChange("")
                                 onCategoryChange(null)
                             }) {
@@ -779,20 +855,26 @@ fun CustomerExploreScreen(
                 val merchantZone = DabaaSeedCatalog.zoneById(merchant.zoneId)
                 val requiresApproval = merchant.ownershipEnum() == OwnershipType.REQUIRES_APPROVAL
                 val isOpen = merchant.openForOrders && !requiresApproval
+                val merchantReviews = reviewsByMerchant[merchant.id].orEmpty()
+                val liveRating = if (merchantReviews.isNotEmpty()) {
+                    (merchantReviews.map { it.ratingStars }.average() * 10.0).roundToInt() / 10.0
+                } else {
+                    merchant.rating
+                }
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("merchant_card_${merchant.id}")
-                        .clickable {
-                            if (merchant.categoryEnum() == MerchantCategory.FATHALLA_BATCH && openBatchRuns.isNotEmpty()) {
-                                onSelectBatchRun(selectedBatchRun ?: openBatchRuns.first())
-                            }
-                            activeStoreId = merchant.id
-                        },
+                        .clickable { activeStoreId = merchant.id },
                     colors = CardDefaults.cardColors(
                         containerColor = if (isOpen) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                     ),
-                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = if (isOpen) 0.24f else 0.14f)
+                    ),
+                    shape = RoundedCornerShape(20.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = if (isOpen) 2.dp else 0.dp)
                 ) {
                     Row(
@@ -800,10 +882,10 @@ fun CustomerExploreScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        MerchantThumb(merchant.categoryEnum())
+                        MerchantThumb(merchant)
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -812,6 +894,7 @@ fun CustomerExploreScreen(
                                 Text(
                                     text = merchant.localizedName(lang),
                                     style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -835,15 +918,36 @@ fun CustomerExploreScreen(
                                 )
                             }
 
-                            Text(
-                                text = "${strings.categoryLabel(merchant.categoryEnum(), lang)} · ${merchantZone.localizedName(lang)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = strings.categoryLabel(merchant.categoryEnum(), lang),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = merchantZone.localizedName(lang),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -853,8 +957,9 @@ fun CustomerExploreScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = " ${merchant.rating}",
-                                        style = MaterialTheme.typography.labelSmall
+                                        text = if (merchantReviews.isNotEmpty()) " $liveRating (${merchantReviews.size})" else " $liveRating",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -866,15 +971,41 @@ fun CustomerExploreScreen(
                                     )
                                     Text(
                                         text = " ${merchant.prepMinutes} ${strings.mins}",
-                                        style = MaterialTheme.typography.labelSmall
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (merchant.multilingualMenu) {
-                                    Text(
-                                        text = strings.trilingualReady,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                Text(
+                                    text = "${merchantZone.deliveryFeeEgp.roundToInt()} ${strings.egp}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                if (isOpen) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = strings.browseProductsAction,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -962,7 +1093,10 @@ fun CustomerOrdersScreen(
     onSelectOrder: (String) -> Unit,
     onCloseTracking: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onRateOrder: (String, Int) -> Unit
+    onRateOrder: (String, Int) -> Unit,
+    onCancelOrder: ((String) -> Unit)? = null,
+    onOpenOrderHistory: (() -> Unit)? = null,
+    onReorder: ((DeliveryOrder) -> Unit)? = null
 ) {
     val trackedOrder = remember(orders, trackedOrderId) {
         trackedOrderId?.let { id -> orders.firstOrNull { it.id == id } }
@@ -975,7 +1109,9 @@ fun CustomerOrdersScreen(
             strings = strings,
             onBack = onCloseTracking,
             onLanguageChange = onLanguageChange,
-            onRateOrder = onRateOrder
+            onRateOrder = onRateOrder,
+            onCancelOrder = onCancelOrder,
+            onReorder = onReorder?.let { handler -> { handler(trackedOrder) } }
         )
         return
     }
@@ -1013,6 +1149,58 @@ fun CustomerOrdersScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (onOpenOrderHistory != null) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("orders_open_history_card")
+                        .clickable(onClick = onOpenOrderHistory),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = strings.orderHistoryTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = strings.orderHistorySubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = strings.viewOrderHistoryBtn,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            }
+        }
         items(orders, key = { it.id }) { order ->
             val st = order.statusEnum()
             val isActive = st != OrderStatus.DELIVERED && st != OrderStatus.CANCELLED
@@ -1141,13 +1329,31 @@ fun CustomerOrdersScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
-                        OutlinedButton(
-                            onClick = { onSelectOrder(order.id) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("track_order_${order.id}")
-                        ) {
-                            Text(strings.trackOrderBtn, style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if ((st == OrderStatus.DELIVERED || st == OrderStatus.CANCELLED) && onReorder != null) {
+                                Button(
+                                    onClick = { onReorder(order) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("orders_reorder_${order.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Replay,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(strings.reorderBtn, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { onSelectOrder(order.id) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("track_order_${order.id}")
+                            ) {
+                                Text(strings.trackOrderBtn, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
 
@@ -1185,24 +1391,195 @@ fun CustomerOrdersScreen(
 }
 
 @Composable
-private fun MerchantThumb(category: MerchantCategory) {
-    if (category == MerchantCategory.RESTAURANT || category == MerchantCategory.BAKERY_WATER) {
-        Image(
-            painter = painterResource(id = R.drawable.img_local_kitchen),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(14.dp))
-        )
-    } else if (category == MerchantCategory.FATHALLA_BATCH) {
+private fun FeaturedMerchantCard(
+    merchant: Merchant,
+    lang: AppLanguage,
+    strings: DabaaStrings,
+    zoneName: String,
+    deliveryFee: Double,
+    liveRating: Double,
+    onClick: () -> Unit
+) {
+    val category = merchant.categoryEnum()
+    Card(
+        modifier = Modifier
+            .width(236.dp)
+            .testTag("featured_merchant_${merchant.id}")
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+            ) {
+                if (merchant.id == "m_fathalla_km136") {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_fathalla_run),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (category == MerchantCategory.RESTAURANT || category == MerchantCategory.BAKERY_WATER) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_local_kitchen),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    val icon = when (category) {
+                        MerchantCategory.PHARMACY -> Icons.Default.LocalPharmacy
+                        MerchantCategory.SUPERMARKET -> Icons.Default.ShoppingBag
+                        else -> Icons.Default.Storefront
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0x88000000))
+                            )
+                        )
+                )
+
+                Surface(
+                    color = Color(0xCC0D2329),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC947),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "$liveRating",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Surface(
+                    color = Color(0xCCFFFFFF),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = zoneName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CoastalTeal,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = merchant.localizedName(lang),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${merchant.prepMinutes} ${strings.mins}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${strings.deliveryShortLabel} ${deliveryFee.roundToInt()} ${strings.egp}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MerchantThumb(merchant: Merchant) {
+    val category = merchant.categoryEnum()
+    if (merchant.id == "m_fathalla_km136") {
         Image(
             painter = painterResource(id = R.drawable.img_fathalla_run),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(76.dp)
+                .clip(RoundedCornerShape(16.dp))
+        )
+    } else if (category == MerchantCategory.RESTAURANT || category == MerchantCategory.BAKERY_WATER) {
+        Image(
+            painter = painterResource(id = R.drawable.img_local_kitchen),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(76.dp)
+                .clip(RoundedCornerShape(16.dp))
         )
     } else {
         val icon = when (category) {
@@ -1212,16 +1589,23 @@ private fun MerchantThumb(category: MerchantCategory) {
         }
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .size(76.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                        )
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(32.dp)
             )
         }
     }
@@ -1322,73 +1706,3 @@ private fun StoreSectionCard(
         }
     }
 }
-
-@Composable
-private fun AllSectionsCard(
-    title: String,
-    totalCount: Int,
-    countSuffix: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier
-            .testTag("home_section_all")
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-        ),
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 3.dp else 1.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Apps,
-                        contentDescription = title,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(8.dp).size(22.dp)
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "$totalCount $countSuffix",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "DabaaGo",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-    }
-}
-

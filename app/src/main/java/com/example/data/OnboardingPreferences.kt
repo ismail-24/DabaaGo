@@ -27,7 +27,10 @@ data class OnboardingState(
     val completed: Boolean = false,
     val language: AppLanguage = AppLanguage.AR,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val selectedAccountType: WorkspaceRole? = null
+    val selectedAccountType: WorkspaceRole? = null,
+    val defaultZoneId: String = "dabaa_center",
+    val customDisplayName: String = "",
+    val hasPendingSetup: Boolean = false
 )
 
 class OnboardingPreferences(private val context: Context) {
@@ -37,6 +40,9 @@ class OnboardingPreferences(private val context: Context) {
         val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SELECTED_ACCOUNT_TYPE = stringPreferencesKey("selected_account_type")
+        val DEFAULT_ZONE_ID = stringPreferencesKey("default_zone_id")
+        val CUSTOM_DISPLAY_NAME = stringPreferencesKey("custom_display_name")
+        val HAS_PENDING_SETUP = booleanPreferencesKey("has_pending_setup")
     }
 
     val stateFlow: Flow<OnboardingState> = context.dabaaDataStore.data.map { prefs ->
@@ -51,7 +57,10 @@ class OnboardingPreferences(private val context: Context) {
             completed = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             language = AppLanguage.fromRaw(prefs[Keys.PREFERRED_LANGUAGE]),
             themeMode = AppThemeMode.fromRaw(prefs[Keys.THEME_MODE]),
-            selectedAccountType = parsedRole
+            selectedAccountType = parsedRole,
+            defaultZoneId = prefs[Keys.DEFAULT_ZONE_ID] ?: "dabaa_center",
+            customDisplayName = prefs[Keys.CUSTOM_DISPLAY_NAME] ?: "",
+            hasPendingSetup = prefs[Keys.HAS_PENDING_SETUP] ?: false
         )
     }
 
@@ -74,6 +83,28 @@ class OnboardingPreferences(private val context: Context) {
             } else {
                 prefs[Keys.SELECTED_ACCOUNT_TYPE] = role.name
             }
+        }
+    }
+
+    suspend fun saveAuthSetupDraft(
+        role: WorkspaceRole?,
+        defaultZoneId: String,
+        customDisplayName: String,
+        markPendingSetup: Boolean
+    ) {
+        context.dabaaDataStore.edit { prefs ->
+            if (role != null && role != WorkspaceRole.ADMIN) {
+                prefs[Keys.SELECTED_ACCOUNT_TYPE] = role.name
+            }
+            prefs[Keys.DEFAULT_ZONE_ID] = defaultZoneId.ifBlank { "dabaa_center" }
+            prefs[Keys.CUSTOM_DISPLAY_NAME] = customDisplayName.trim().take(80)
+            prefs[Keys.HAS_PENDING_SETUP] = markPendingSetup
+        }
+    }
+
+    suspend fun clearPendingSetup() {
+        context.dabaaDataStore.edit { prefs ->
+            prefs[Keys.HAS_PENDING_SETUP] = false
         }
     }
 

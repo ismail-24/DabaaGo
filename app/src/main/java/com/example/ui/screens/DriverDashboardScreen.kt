@@ -5,12 +5,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
@@ -59,10 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
-import com.example.model.BatchRunStatus
 import com.example.model.DeliveryOrder
-import com.example.model.FathallaBatchRun
-import com.example.model.HandoffMode
+import com.example.model.Merchant
 import com.example.model.OrderStatus
 import com.example.model.PaymentMethod
 import com.example.ui.i18n.DabaaStrings
@@ -88,24 +90,59 @@ private enum class DriverTaskFilter {
 
 private fun isSidiAbdelRahmanOrder(order: DeliveryOrder): Boolean =
     order.zoneId == "sidi_abdel_rahman" ||
-        order.handoffEnum() == HandoffMode.FATHALLA_BATCH ||
-        order.batchRunId.isNotBlank()
+        order.merchantId == "m_fathalla_km136" ||
+        order.merchantName.contains("فتح الله", ignoreCase = true) ||
+        order.merchantName.contains("Fathalla", ignoreCase = true)
 
 @Composable
 fun DriverDashboardScreen(
     lang: AppLanguage,
     strings: DabaaStrings,
-    subTab: Int,
     orders: List<DeliveryOrder>,
-    batchRuns: List<FathallaBatchRun>,
-    onAdvanceOrderStatus: (String, OrderStatus) -> Unit,
-    onUpdateBatchStatus: (String, BatchRunStatus) -> Unit,
-    onOpenBatchTab: () -> Unit = {}
+    merchants: List<Merchant> = emptyList(),
+    subTab: Int = 0,
+    onSwitchToTasksTab: () -> Unit = {},
+    onAdvanceOrderStatus: (String, OrderStatus) -> Unit
 ) {
     var isOnline by rememberSaveable { mutableStateOf(true) }
     var regionFilter by rememberSaveable { mutableStateOf(DriverRegionFilter.ALL) }
     var taskFilter by rememberSaveable { mutableStateOf(DriverTaskFilter.ALL) }
     var statusDialogOrder by remember { mutableStateOf<DeliveryOrder?>(null) }
+    var liveMapOrderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showMapOverlay by rememberSaveable { mutableStateOf(false) }
+
+    if (subTab == 1 || showMapOverlay) {
+        DriverLiveRouteScreen(
+            lang = lang,
+            strings = strings,
+            orders = orders,
+            merchants = merchants,
+            selectedOrderId = liveMapOrderId,
+            onSelectOrder = { liveMapOrderId = it },
+            onBack = {
+                showMapOverlay = false
+                if (subTab == 1) {
+                    onSwitchToTasksTab()
+                }
+            },
+            onAdvanceOrderStatus = onAdvanceOrderStatus,
+            onOpenStatusDialog = { statusDialogOrder = it }
+        )
+
+        statusDialogOrder?.let { order ->
+            DriverStatusUpdateDialog(
+                order = order,
+                lang = lang,
+                strings = strings,
+                onSelectStatus = { nextStatus ->
+                    onAdvanceOrderStatus(order.id, nextStatus)
+                    statusDialogOrder = null
+                },
+                onDismiss = { statusDialogOrder = null }
+            )
+        }
+        return
+    }
 
     val nonCancelledOrders = remember(orders) {
         orders.filter { it.statusEnum() != OrderStatus.CANCELLED }
@@ -158,11 +195,10 @@ fun DriverDashboardScreen(
         }
     }
 
-    if (subTab == 0) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("driver_tasks_list"),
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("driver_tasks_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -253,6 +289,74 @@ fun DriverDashboardScreen(
                         icon = Icons.Default.CheckCircle,
                         modifier = Modifier.weight(0.85f)
                     )
+                }
+            }
+
+            // Live El Dabaa Street Map Banner
+            item {
+                Card(
+                    onClick = {
+                        liveMapOrderId = filteredOrders.firstOrNull()?.id
+                        showMapOverlay = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("driver_open_live_map_btn"),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondary,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Map,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondary,
+                                    modifier = Modifier.padding(9.dp).size(22.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = strings.driverLiveMapTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = strings.driverMapTapZoneHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = strings.driverTrackRouteBtn,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -361,14 +465,6 @@ fun DriverDashboardScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(
-                                onClick = onOpenBatchTab,
-                                modifier = Modifier.testTag("driver_empty_open_batch_btn")
-                            ) {
-                                Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.driverViewBatchRunsBtn)
-                            }
                         }
                     }
                 }
@@ -381,7 +477,11 @@ fun DriverDashboardScreen(
                         onAdvanceStatus = { nextStatus ->
                             onAdvanceOrderStatus(order.id, nextStatus)
                         },
-                        onOpenStatusDialog = { statusDialogOrder = order }
+                        onOpenStatusDialog = { statusDialogOrder = order },
+                        onOpenLiveMap = {
+                            liveMapOrderId = order.id
+                            showMapOverlay = true
+                        }
                     )
                 }
             }
@@ -391,124 +491,6 @@ fun DriverDashboardScreen(
                 DriverCoverageZonesCard(lang = lang, strings = strings)
             }
         }
-    } else {
-        // Tab 1: Sidi Abdel Rahman (Fathalla Km 136) Scheduled Batch Runs
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("driver_batch_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strings.batchControlTitle, style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        text = strings.fathallaBannerSub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            items(batchRuns, key = { it.id }) { run ->
-                val st = run.statusEnum()
-                val progress = if (run.maxSlots > 0) {
-                    (run.bookedSlots.toFloat() / run.maxSlots.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(18.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(run.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            StatusPill(
-                                text = strings.batchStatusLabel(st, lang),
-                                bgColor = when (st) {
-                                    BatchRunStatus.OPEN -> MaterialTheme.colorScheme.primaryContainer
-                                    BatchRunStatus.DEPARTED -> StatusWarningContainer
-                                    BatchRunStatus.COMPLETED -> StatusSuccessContainer
-                                },
-                                fgColor = when (st) {
-                                    BatchRunStatus.OPEN -> MaterialTheme.colorScheme.primary
-                                    BatchRunStatus.DEPARTED -> StatusWarning
-                                    BatchRunStatus.COMPLETED -> StatusSuccess
-                                }
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.LocationOn,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = run.branchLocation,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${strings.slotsLabel}: ${run.bookedSlots}/${run.maxSlots}",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Text(
-                                text = "${strings.nextDeparture}: ${run.departureWindow}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (st == BatchRunStatus.OPEN) {
-                                Button(
-                                    onClick = { onUpdateBatchStatus(run.id, BatchRunStatus.DEPARTED) },
-                                    modifier = Modifier.testTag("driver_dispatch_batch_${run.id}")
-                                ) {
-                                    Text(strings.dispatchBatch)
-                                }
-                            } else if (st == BatchRunStatus.DEPARTED) {
-                                Button(
-                                    onClick = { onUpdateBatchStatus(run.id, BatchRunStatus.COMPLETED) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
-                                    modifier = Modifier.testTag("driver_complete_batch_${run.id}")
-                                ) {
-                                    Text(strings.completeBatch)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                DriverCoverageZonesCard(lang = lang, strings = strings)
-            }
-        }
-    }
 
     statusDialogOrder?.let { order ->
         DriverStatusUpdateDialog(
@@ -524,13 +506,15 @@ fun DriverDashboardScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DriverTaskCard(
     order: DeliveryOrder,
     lang: AppLanguage,
     strings: DabaaStrings,
     onAdvanceStatus: (OrderStatus) -> Unit,
-    onOpenStatusDialog: () -> Unit
+    onOpenStatusDialog: () -> Unit,
+    onOpenLiveMap: () -> Unit
 ) {
     val st = order.statusEnum()
     val isCash = order.paymentEnum() == PaymentMethod.CASH
@@ -661,16 +645,33 @@ private fun DriverTaskCard(
                 )
             }
 
-            if (st != OrderStatus.DELIVERED) {
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            HorizontalDivider()
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenLiveMap,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("driver_track_map_${order.id}")
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.Map,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.driverTrackRouteBtn)
+                }
+
+                if (st != OrderStatus.DELIVERED) {
                     OutlinedButton(
                         onClick = onOpenStatusDialog,
-                        modifier = Modifier.testTag("driver_update_status_${order.id}")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("driver_update_status_${order.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -681,13 +682,13 @@ private fun DriverTaskCard(
                         Text(strings.driverUpdateStatusBtn)
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
-
                     when (st) {
                         OrderStatus.READY_FOR_PICKUP -> {
                             Button(
                                 onClick = { onAdvanceStatus(OrderStatus.PICKED_UP) },
-                                modifier = Modifier.testTag("driver_claim_${order.id}")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("driver_claim_${order.id}")
                             ) {
                                 Text(strings.claimPickup)
                             }
@@ -696,17 +697,26 @@ private fun DriverTaskCard(
                             Button(
                                 onClick = { onAdvanceStatus(OrderStatus.DELIVERED) },
                                 colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
-                                modifier = Modifier.testTag("driver_deliver_${order.id}")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("driver_deliver_${order.id}")
                             ) {
                                 Text(strings.markDelivered)
                             }
                         }
                         else -> {
-                            Text(
-                                text = strings.driverAwaitingMerchantMsg,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            ) {
+                                Text(
+                                    text = strings.driverAwaitingMerchantMsg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 }

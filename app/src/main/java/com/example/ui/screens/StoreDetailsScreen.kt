@@ -74,9 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
-import com.example.model.BatchRunStatus
 import com.example.model.CartItem
-import com.example.model.FathallaBatchRun
 import com.example.model.MenuItem
 import com.example.model.Merchant
 import com.example.model.MerchantCategory
@@ -105,16 +103,13 @@ fun StoreDetailsScreen(
     strings: DabaaStrings,
     selectedZoneId: String,
     menuItems: List<MenuItem>,
-    batchRuns: List<FathallaBatchRun>,
-    selectedBatchRun: FathallaBatchRun?,
     cartMerchant: Merchant?,
     cartItems: List<CartItem>,
     reviews: List<StoreReview> = emptyList(),
     isBusy: Boolean = false,
     onBack: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onSelectBatchRun: (FathallaBatchRun) -> Unit,
-    onAddToCart: (Merchant, MenuItem, FathallaBatchRun?) -> Unit,
+    onAddToCart: (Merchant, MenuItem) -> Unit,
     onUpdateCartQty: (String, Int) -> Unit,
     onOpenCart: () -> Unit,
     onSubmitReview: (menuItemId: String, targetType: ReviewTargetType, targetName: String, stars: Int, comment: String, onDone: () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
@@ -133,13 +128,8 @@ fun StoreDetailsScreen(
 
     val requiresApproval = merchant.ownershipEnum() == OwnershipType.REQUIRES_APPROVAL
     val isOpen = merchant.openForOrders && !requiresApproval
-    val isFathalla = merchant.categoryEnum() == MerchantCategory.FATHALLA_BATCH
-    val activeZone = remember(selectedZoneId, merchant.zoneId, isFathalla) {
-        if (isFathalla) DabaaSeedCatalog.zoneById("sidi_abdel_rahman")
-        else DabaaSeedCatalog.zoneById(selectedZoneId)
-    }
-    val openBatchRuns = remember(batchRuns) {
-        batchRuns.filter { it.statusEnum() == BatchRunStatus.OPEN && it.remainingSlots() > 0L }
+    val activeZone = remember(selectedZoneId) {
+        DabaaSeedCatalog.zoneById(selectedZoneId)
     }
 
     val storeItems = remember(menuItems, merchant.id) {
@@ -191,10 +181,10 @@ fun StoreDetailsScreen(
         filteredItems.groupBy { classifyMenuItemAisle(it, merchant.categoryEnum()) }
     }
 
-    val heroImageRes = when (merchant.categoryEnum()) {
-        MerchantCategory.FATHALLA_BATCH -> R.drawable.img_fathalla_run
-        MerchantCategory.RESTAURANT, MerchantCategory.BAKERY_WATER -> R.drawable.img_local_kitchen
-        MerchantCategory.SUPERMARKET, MerchantCategory.PHARMACY -> R.drawable.img_dabaa_hero
+    val heroImageRes = when {
+        merchant.id == "m_fathalla_km136" -> R.drawable.img_fathalla_run
+        merchant.categoryEnum() == MerchantCategory.RESTAURANT || merchant.categoryEnum() == MerchantCategory.BAKERY_WATER -> R.drawable.img_local_kitchen
+        else -> R.drawable.img_dabaa_hero
     }
 
     Box(
@@ -405,7 +395,7 @@ fun StoreDetailsScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = if (isFathalla) Icons.Default.LocalShipping else Icons.Default.Storefront,
+                                imageVector = Icons.Default.Storefront,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
@@ -454,85 +444,11 @@ fun StoreDetailsScreen(
                         coroutineScope.launch {
                             val totalItemsBeforeReviews = 4 +
                                 (if (!isOpen) 1 else 0) +
-                                (if (isFathalla && openBatchRuns.isNotEmpty()) 1 else 0) +
                                 (if (groupedItems.isEmpty()) 1 else groupedItems.values.sumOf { it.size + 1 })
                             listState.animateScrollToItem(totalItemsBeforeReviews.coerceAtLeast(0))
                         }
                     }
                 )
-            }
-
-            // Fathalla Batch Departure Selector
-            if (isFathalla && openBatchRuns.isNotEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = strings.selectBatchRunLabel,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            openBatchRuns.forEach { run ->
-                                val isRunSelected = (selectedBatchRun?.id ?: openBatchRuns.first().id) == run.id
-                                Card(
-                                    modifier = Modifier
-                                        .width(210.dp)
-                                        .testTag("store_batch_run_${run.id}")
-                                        .clickable { onSelectBatchRun(run) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (isRunSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                                    ),
-                                    border = if (isRunSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "${strings.nextDeparture}: ${run.departureWindow}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "${run.deliveryFeePerOrderEgp.roundToInt()} ${strings.egp}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.secondary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Text(
-                                            text = "${run.remainingSlots()} ${strings.slotsLeftSuffix}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        LinearProgressIndicator(
-                                            progress = {
-                                                (run.bookedSlots.toFloat() / run.maxSlots.coerceAtLeast(1L).toFloat())
-                                                    .coerceIn(0f, 1f)
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(5.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             // In-Store Search & Departments (Aisles)
@@ -753,13 +669,7 @@ fun StoreDetailsScreen(
                                     }
                                 } else {
                                     Button(
-                                        onClick = {
-                                            onAddToCart(
-                                                merchant,
-                                                item,
-                                                if (isFathalla) (selectedBatchRun ?: openBatchRuns.firstOrNull()) else null
-                                            )
-                                        },
+                                        onClick = { onAddToCart(merchant, item) },
                                         enabled = isOpen,
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.buttonColors(

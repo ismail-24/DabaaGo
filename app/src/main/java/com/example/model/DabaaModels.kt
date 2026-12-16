@@ -89,17 +89,6 @@ enum class OrderStatus {
     }
 }
 
-enum class BatchRunStatus {
-    OPEN,
-    DEPARTED,
-    COMPLETED;
-
-    companion object {
-        fun fromRaw(raw: String?): BatchRunStatus =
-            entries.firstOrNull { it.name == raw } ?: OPEN
-    }
-}
-
 enum class ReviewTargetType {
     STORE,
     PRODUCT;
@@ -171,13 +160,33 @@ data class Merchant(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun localizedName(lang: AppLanguage): String = when (lang) {
-        AppLanguage.AR -> nameAr.ifBlank { nameEn }
-        AppLanguage.EN -> nameEn.ifBlank { nameAr }
-        AppLanguage.RU -> nameRu.ifBlank { nameEn }
+    fun localizedName(lang: AppLanguage): String {
+        if (id == "m_fathalla_km136") {
+            val raw = when (lang) {
+                AppLanguage.AR -> nameAr.ifBlank { nameEn }
+                AppLanguage.EN -> nameEn.ifBlank { nameAr }
+                AppLanguage.RU -> nameRu.ifBlank { nameEn }
+            }
+            if (raw.contains("رحلة") || raw.contains("Batch", ignoreCase = true) || raw.contains("рейс", ignoreCase = true)) {
+                return when (lang) {
+                    AppLanguage.AR -> "فتح الله ماركت"
+                    AppLanguage.EN -> "Fathalla Market"
+                    AppLanguage.RU -> "Супермаркет Fathalla"
+                }
+            }
+            return raw
+        }
+        return when (lang) {
+            AppLanguage.AR -> nameAr.ifBlank { nameEn }
+            AppLanguage.EN -> nameEn.ifBlank { nameAr }
+            AppLanguage.RU -> nameRu.ifBlank { nameEn }
+        }
     }
 
-    fun categoryEnum(): MerchantCategory = MerchantCategory.fromRaw(category)
+    fun categoryEnum(): MerchantCategory {
+        val raw = MerchantCategory.fromRaw(category)
+        return if (raw == MerchantCategory.FATHALLA_BATCH) MerchantCategory.SUPERMARKET else raw
+    }
     fun ownershipEnum(): OwnershipType = OwnershipType.fromRaw(ownershipType)
 }
 
@@ -230,30 +239,13 @@ data class DeliveryOrder(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun statusEnum(): OrderStatus = OrderStatus.fromRaw(status)
-    fun handoffEnum(): HandoffMode = HandoffMode.fromRaw(handoffMode)
+    fun handoffEnum(): HandoffMode {
+        val raw = HandoffMode.fromRaw(handoffMode)
+        return if (raw == HandoffMode.FATHALLA_BATCH) HandoffMode.DOORSTEP else raw
+    }
     fun paymentEnum(): PaymentMethod = PaymentMethod.fromRaw(paymentMethod)
     fun platformRevenueEgp(): Double = commissionEgp + deliveryFeeEgp + serviceFeeEgp
     fun estimatedContributionEgp(): Double = platformRevenueEgp() - driverPayoutEgp - 8.0
-}
-
-@Keep
-@IgnoreExtraProperties
-data class FathallaBatchRun(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val title: String = "",
-    val departureWindow: String = "",
-    val branchLocation: String = "",
-    val maxSlots: Long = 8L,
-    val bookedSlots: Long = 0L,
-    val deliveryFeePerOrderEgp: Double = 55.0,
-    val tripCostEgp: Double = 250.0,
-    val status: String = BatchRunStatus.OPEN.name,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-) {
-    fun statusEnum(): BatchRunStatus = BatchRunStatus.fromRaw(status)
-    fun remainingSlots(): Long = (maxSlots - bookedSlots).coerceAtLeast(0L)
 }
 
 @Keep

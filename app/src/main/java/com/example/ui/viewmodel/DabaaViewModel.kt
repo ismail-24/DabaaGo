@@ -6,17 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.DabaaRepository
 import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
-import com.example.model.BatchRunStatus
 import com.example.model.CartItem
 import com.example.model.DeliveryOrder
 import com.example.model.DeliveryZone
-import com.example.model.FathallaBatchRun
 import com.example.model.FinanceModelConfig
 import com.example.model.HandoffMode
 import com.example.model.MenuItem
 import com.example.model.Merchant
 import com.example.model.MerchantCategory
 import com.example.model.OrderStatus
+import com.example.model.OwnershipType
 import com.example.model.PaymentMethod
 import com.example.model.ReviewTargetType
 import com.example.model.StoreReview
@@ -41,7 +40,6 @@ data class MarketplaceSnapshot(
     val merchants: List<Merchant>,
     val menuItems: List<MenuItem>,
     val orders: List<DeliveryOrder>,
-    val batchRuns: List<FathallaBatchRun>,
     val financeConfig: FinanceModelConfig,
     val reviews: List<StoreReview> = emptyList()
 )
@@ -50,16 +48,20 @@ class DabaaViewModel(
     private val repository: DabaaRepository,
     private val currentUserId: String,
     private val displayName: String,
-    private val initialLanguage: AppLanguage = AppLanguage.AR
+    private val initialLanguage: AppLanguage = AppLanguage.AR,
+    private val initialZoneId: String = "dabaa_center",
+    private val initialRole: WorkspaceRole = WorkspaceRole.CUSTOMER
 ) : ViewModel() {
 
     private val _selectedLanguage = MutableStateFlow(initialLanguage)
     val selectedLanguage: StateFlow<AppLanguage> = _selectedLanguage.asStateFlow()
 
-    private val _activeRole = MutableStateFlow(WorkspaceRole.CUSTOMER)
+    private val _activeRole = MutableStateFlow(
+        if (initialRole == WorkspaceRole.ADMIN) WorkspaceRole.CUSTOMER else initialRole
+    )
     val activeRole: StateFlow<WorkspaceRole> = _activeRole.asStateFlow()
 
-    private val _selectedZoneId = MutableStateFlow("dabaa_center")
+    private val _selectedZoneId = MutableStateFlow(initialZoneId.ifBlank { "dabaa_center" })
     val selectedZoneId: StateFlow<String> = _selectedZoneId.asStateFlow()
 
     private val _selectedCategory = MutableStateFlow<MerchantCategory?>(null)
@@ -73,9 +75,6 @@ class DabaaViewModel(
 
     private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
     val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
-
-    private val _selectedBatchRun = MutableStateFlow<FathallaBatchRun?>(null)
-    val selectedBatchRun: StateFlow<FathallaBatchRun?> = _selectedBatchRun.asStateFlow()
 
     private val _isCartOpen = MutableStateFlow(false)
     val isCartOpen: StateFlow<Boolean> = _isCartOpen.asStateFlow()
@@ -96,7 +95,6 @@ class DabaaViewModel(
         repository.observeMerchants(currentUserId),
         repository.observeMenuItems(currentUserId),
         repository.observeOrders(currentUserId),
-        repository.observeBatchRuns(currentUserId),
         repository.observeFinanceConfig(currentUserId),
         repository.observeReviews(currentUserId)
     ) { values ->
@@ -107,11 +105,9 @@ class DabaaViewModel(
         val menuItems = values[2] as List<MenuItem>
         @Suppress("UNCHECKED_CAST")
         val orders = values[3] as List<DeliveryOrder>
+        val financeConfig = (values[4] as FinanceModelConfig?) ?: FinanceModelConfig(userId = currentUserId)
         @Suppress("UNCHECKED_CAST")
-        val batchRuns = values[4] as List<FathallaBatchRun>
-        val financeConfig = (values[5] as FinanceModelConfig?) ?: FinanceModelConfig(userId = currentUserId)
-        @Suppress("UNCHECKED_CAST")
-        val reviews = values[6] as List<StoreReview>
+        val reviews = values[5] as List<StoreReview>
 
         if (profile != null && !syncedProfilePrefs) {
             syncedProfilePrefs = true
@@ -125,7 +121,6 @@ class DabaaViewModel(
             merchants = merchants.sortedBy { it.nameEn },
             menuItems = menuItems,
             orders = orders,
-            batchRuns = batchRuns.sortedBy { it.departureWindow },
             financeConfig = financeConfig,
             reviews = reviews
         )
@@ -144,9 +139,35 @@ class DabaaViewModel(
     fun bootstrap() {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.ensureUserBootstrapped(currentUserId, displayName, initialLanguage)
+            val result = repository.ensureUserBootstrapped(
+                userId = currentUserId,
+                displayName = displayName,
+                initialLanguage = initialLanguage,
+                initialZoneId = initialZoneId,
+                initialRole = initialRole
+            )
             result.onFailure { _uiMessage.value = it.localizedMessage }
             _isBusy.value = false
+        }
+    }
+
+    fun applyAccountRegistrationSetup(
+        customName: String,
+        zoneId: String,
+        role: WorkspaceRole
+    ) {
+        val cleanZone = zoneId.ifBlank { "dabaa_center" }
+        _selectedZoneId.value = cleanZone
+        if (role != WorkspaceRole.ADMIN) {
+            _activeRole.value = role
+        }
+        viewModelScope.launch {
+            repository.updateUserPreferences(
+                userId = currentUserId,
+                defaultZoneId = cleanZone,
+                preferredRole = role,
+                displayName = customName.takeIf { it.isNotBlank() }
+            )
         }
     }
 
@@ -195,17 +216,11 @@ class DabaaViewModel(
         _searchQuery.value = query
     }
 
-    fun addToCart(merchant: Merchant, item: MenuItem, batchRun: FathallaBatchRun? = null) {
+    fun addToCart(merchant: Merchant, item: MenuItem) {
         if (_cartMerchant.value?.id != null && _cartMerchant.value?.id != merchant.id) {
             _cartItems.value = emptyList()
-            _selectedBatchRun.value = null
         }
         _cartMerchant.value = merchant
-        if (merchant.categoryEnum() == MerchantCategory.FATHALLA_BATCH) {
-            _selectedBatchRun.value = batchRun ?: _selectedBatchRun.value
-        } else {
-            _selectedBatchRun.value = null
-        }
 
         val current = _cartItems.value.toMutableList()
         val idx = current.indexOfFirst { it.menuItem.id == item.id }
@@ -232,12 +247,7 @@ class DabaaViewModel(
         _cartItems.value = current
         if (current.isEmpty()) {
             _cartMerchant.value = null
-            _selectedBatchRun.value = null
         }
-    }
-
-    fun selectBatchRun(run: FathallaBatchRun?) {
-        _selectedBatchRun.value = run
     }
 
     fun openCart() {
@@ -259,7 +269,75 @@ class DabaaViewModel(
     fun clearCart() {
         _cartItems.value = emptyList()
         _cartMerchant.value = null
-        _selectedBatchRun.value = null
+    }
+
+    fun reorderFromOrder(
+        order: DeliveryOrder,
+        merchants: List<Merchant>,
+        menuItems: List<MenuItem>,
+        unavailableStoreMsg: String,
+        unavailableItemsMsg: String,
+        reorderedToast: String,
+        onOpenedCart: () -> Unit
+    ) {
+        val merchant = merchants.firstOrNull { it.id == order.merchantId }
+        if (merchant == null || !merchant.openForOrders || merchant.ownershipEnum() != OwnershipType.INDEPENDENT) {
+            _uiMessage.value = unavailableStoreMsg
+            return
+        }
+
+        val availableItems = menuItems.filter { it.merchantId == merchant.id && it.available }
+        if (availableItems.isEmpty()) {
+            _uiMessage.value = unavailableItemsMsg
+            return
+        }
+
+        val parsedEntries = Regex("""(\d+)x\s+(.+?)(?=,\s*\d+x\s+|$)""")
+            .findAll(order.itemsSummary)
+            .map { match ->
+                val qty = (match.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 50)
+                val rawName = match.groupValues[2].trim()
+                qty to rawName
+            }
+            .toList()
+
+        val matchedCartItems = mutableListOf<CartItem>()
+        for ((qty, rawName) in parsedEntries) {
+            val matched = availableItems.firstOrNull { item ->
+                item.nameAr.trim().equals(rawName, ignoreCase = true) ||
+                    item.nameEn.trim().equals(rawName, ignoreCase = true) ||
+                    item.nameRu.trim().equals(rawName, ignoreCase = true)
+            } ?: availableItems.firstOrNull { item ->
+                val qLower = rawName.lowercase()
+                (item.nameAr.isNotBlank() && qLower.contains(item.nameAr.trim().lowercase())) ||
+                    (item.nameEn.isNotBlank() && qLower.contains(item.nameEn.trim().lowercase())) ||
+                    (item.nameRu.isNotBlank() && qLower.contains(item.nameRu.trim().lowercase()))
+            }
+
+            if (matched != null) {
+                val existingIdx = matchedCartItems.indexOfFirst { it.menuItem.id == matched.id }
+                if (existingIdx >= 0) {
+                    val prev = matchedCartItems[existingIdx]
+                    matchedCartItems[existingIdx] = prev.copy(quantity = prev.quantity + qty)
+                } else {
+                    matchedCartItems.add(CartItem(menuItem = matched, quantity = qty))
+                }
+            }
+        }
+
+        if (matchedCartItems.isEmpty()) {
+            _uiMessage.value = unavailableItemsMsg
+            return
+        }
+
+        _cartMerchant.value = merchant
+        _cartItems.value = matchedCartItems
+        if (order.zoneId.isNotBlank() && DabaaSeedCatalog.zones.any { it.id == order.zoneId }) {
+            setZone(order.zoneId)
+        }
+        _isCartOpen.value = true
+        _uiMessage.value = reorderedToast
+        onOpenedCart()
     }
 
     fun placeOrder(
@@ -273,11 +351,7 @@ class DabaaViewModel(
         val items = _cartItems.value
         if (items.isEmpty()) return
 
-        val zone: DeliveryZone = if (merchant.categoryEnum() == MerchantCategory.FATHALLA_BATCH) {
-            DabaaSeedCatalog.zoneById("sidi_abdel_rahman")
-        } else {
-            DabaaSeedCatalog.zoneById(_selectedZoneId.value)
-        }
+        val zone: DeliveryZone = DabaaSeedCatalog.zoneById(_selectedZoneId.value)
 
         viewModelScope.launch {
             _isBusy.value = true
@@ -286,10 +360,9 @@ class DabaaViewModel(
                 merchant = merchant,
                 zone = zone,
                 cartItems = items,
-                handoffMode = if (merchant.categoryEnum() == MerchantCategory.FATHALLA_BATCH) HandoffMode.FATHALLA_BATCH else handoffMode,
+                handoffMode = handoffMode,
                 paymentMethod = paymentMethod,
                 customerNotes = notes,
-                batchRun = _selectedBatchRun.value,
                 lang = _selectedLanguage.value
             )
             _isBusy.value = false
@@ -339,10 +412,37 @@ class DabaaViewModel(
         nameEn: String,
         nameRu: String,
         priceEgp: Double,
-        unitLabel: String
+        unitLabel: String,
+        successToast: String? = null
     ) {
         viewModelScope.launch {
             repository.addMenuItem(currentUserId, merchantId, nameAr, nameEn, nameRu, priceEgp, unitLabel)
+                .onSuccess { if (!successToast.isNullOrBlank()) _uiMessage.value = successToast }
+                .onFailure { _uiMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun updateMenuItem(
+        itemId: String,
+        nameAr: String,
+        nameEn: String,
+        nameRu: String,
+        priceEgp: Double,
+        unitLabel: String,
+        available: Boolean,
+        successToast: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateMenuItem(currentUserId, itemId, nameAr, nameEn, nameRu, priceEgp, unitLabel, available)
+                .onSuccess { if (!successToast.isNullOrBlank()) _uiMessage.value = successToast }
+                .onFailure { _uiMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun deleteMenuItem(itemId: String, successToast: String? = null) {
+        viewModelScope.launch {
+            repository.deleteMenuItem(currentUserId, itemId)
+                .onSuccess { if (!successToast.isNullOrBlank()) _uiMessage.value = successToast }
                 .onFailure { _uiMessage.value = it.localizedMessage }
         }
     }
@@ -350,13 +450,6 @@ class DabaaViewModel(
     fun toggleMenuItemAvailable(itemId: String, available: Boolean) {
         viewModelScope.launch {
             repository.toggleMenuItemAvailable(currentUserId, itemId, available)
-                .onFailure { _uiMessage.value = it.localizedMessage }
-        }
-    }
-
-    fun updateBatchStatus(runId: String, nextStatus: BatchRunStatus) {
-        viewModelScope.launch {
-            repository.updateBatchStatus(currentUserId, runId, nextStatus)
                 .onFailure { _uiMessage.value = it.localizedMessage }
         }
     }

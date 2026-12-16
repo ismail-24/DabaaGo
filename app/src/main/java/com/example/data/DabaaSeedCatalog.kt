@@ -1,6 +1,5 @@
 package com.example.data
 
-import com.example.model.BatchRunStatus
 import com.example.model.DeliveryZone
 import com.example.model.HandoffMode
 import com.example.model.MerchantCategory
@@ -57,10 +56,10 @@ object DabaaSeedCatalog {
             distanceLabel = "34 km",
             deliveryFeeEgp = 55.0,
             driverPayoutEgp = 45.0,
-            defaultHandoffMode = HandoffMode.FATHALLA_BATCH,
-            accessNoteAr = "توصيل مجمّع مجدول من فتح الله (توفير ~70% من تكلفة المشوار)",
-            accessNoteEn = "Scheduled batched run from Fathalla (~70% lower fee)",
-            accessNoteRu = "Сборный рейс из Fathalla (экономия ~70% доставки)"
+            defaultHandoffMode = HandoffMode.DOORSTEP,
+            accessNoteAr = "توصيل مباشر من وإلى منطقة سيدي عبد الرحمن (ك 136)",
+            accessNoteEn = "Direct delivery to/from Sidi Abdel Rahman (Km 136)",
+            accessNoteRu = "Прямая доставка в/из Сиди Абдель Рахман (136 км)"
         )
     )
 
@@ -92,18 +91,6 @@ object DabaaSeedCatalog {
         val unitLabel: String
     )
 
-    data class SeedBatchRun(
-        val id: String,
-        val title: String,
-        val departureWindow: String,
-        val branchLocation: String,
-        val maxSlots: Long,
-        val bookedSlots: Long,
-        val deliveryFeePerOrderEgp: Double,
-        val tripCostEgp: Double,
-        val status: BatchRunStatus
-    )
-
     data class SeedReview(
         val id: String,
         val merchantId: String,
@@ -132,21 +119,21 @@ object DabaaSeedCatalog {
         ),
         SeedMerchant(
             id = "m_fathalla_km136",
-            nameAr = "فتح الله ماركت (رحلة سيدي عبد الرحمن)",
-            nameEn = "Fathalla Market (Km 136 Batch)",
-            nameRu = "Fathalla Маркет (рейс 136 км)",
-            category = MerchantCategory.FATHALLA_BATCH,
+            nameAr = "فتح الله ماركت",
+            nameEn = "Fathalla Market",
+            nameRu = "Супермаркет Fathalla",
+            category = MerchantCategory.SUPERMARKET,
             ownershipType = OwnershipType.INDEPENDENT,
             zoneId = "sidi_abdel_rahman",
-            prepMinutes = 90L,
-            commissionRate = 0.05,
+            prepMinutes = 35L,
+            commissionRate = 0.08,
             openForOrders = true,
             multilingualMenu = true,
             rating = 4.9
         ),
         SeedMerchant(
             id = "m_coastal_mart",
-            nameAr = "سوبر ماركت الساحل (مستقل)",
+            nameAr = "سوبر ماركت الساحل (المدينة الجديدة)",
             nameEn = "Al Sahel Mini-Mart",
             nameRu = "Супермаркет Аль-Сахель",
             category = MerchantCategory.SUPERMARKET,
@@ -157,6 +144,34 @@ object DabaaSeedCatalog {
             openForOrders = true,
             multilingualMenu = true,
             rating = 4.6
+        ),
+        SeedMerchant(
+            id = "m_new_city_kitchen",
+            nameAr = "مطبخ وكافيه المدينة الجديدة",
+            nameEn = "New City Kitchen & Cafe",
+            nameRu = "Кухня и кафе Новый город",
+            category = MerchantCategory.RESTAURANT,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "new_residential",
+            prepMinutes = 20L,
+            commissionRate = 0.11,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.7
+        ),
+        SeedMerchant(
+            id = "m_new_city_pharmacy",
+            nameAr = "صيدلية المدينة السكنية الجديدة",
+            nameEn = "New Residential Pharmacy",
+            nameRu = "Аптека Нового жилого города",
+            category = MerchantCategory.PHARMACY,
+            ownershipType = OwnershipType.INDEPENDENT,
+            zoneId = "new_residential",
+            prepMinutes = 12L,
+            commissionRate = 0.08,
+            openForOrders = true,
+            multilingualMenu = true,
+            rating = 4.8
         ),
         SeedMerchant(
             id = "m_noor_pharmacy",
@@ -213,10 +228,17 @@ object DabaaSeedCatalog {
         SeedMenuItem("i_fath_3", "m_fathalla_km136", "لحوم مجمدة/طازجة + خضروات مشكلة", "Meat & Fresh Produce Basket", "Мясо и свежие овощи", 480.0, "سلة / basket"),
         SeedMenuItem("i_fath_4", "m_fathalla_km136", "قهوة + شاي + سناكس مستوردة", "Coffee, Tea & Imported Snacks", "Кофе, чай и снеки", 260.0, "باقة / pack"),
         SeedMenuItem("i_fath_5", "m_fathalla_km136", "أرز بسمتي + مكرونة + زيت زيتون", "Basmati Rice, Pasta & Olive Oil", "Рис басмати, паста и масло", 310.0, "مجموعة / bundle"),
-        // Coastal Mart
+        // Coastal Mart (New Residential City)
         SeedMenuItem("i_mart_1", "m_coastal_mart", "جالون مياه شرب 18.9 لتر", "Drinking Water Gallon 18.9L", "Бутыль воды 18.9л", 65.0, "جالون / gal"),
         SeedMenuItem("i_mart_2", "m_coastal_mart", "لبن + زبادي + بيض (كرتونة)", "Milk, Yogurt & Egg Carton", "Молоко, йогурт, яйца", 215.0, "مجموعة / set"),
         SeedMenuItem("i_mart_3", "m_coastal_mart", "فاكهة وخضار طازج (3 كيلو)", "Fresh Fruit & Veg Mix (3kg)", "Свежие овощи и фрукты 3кг", 150.0, "3 kg"),
+        // New City Kitchen & Cafe
+        SeedMenuItem("i_nc_1", "m_new_city_kitchen", "وجبة غداء ستيك دجاج + بطاطس", "Grilled Chicken Steak + Fries", "Куриный стейк-гриль + фри", 175.0, "وجبة / meal"),
+        SeedMenuItem("i_nc_2", "m_new_city_kitchen", "كريب شاورما عائلي + مشروب", "Large Shawarma Crepe + Drink", "Большой креп с шаурмой + напиток", 130.0, "وجبة / meal"),
+        SeedMenuItem("i_nc_3", "m_new_city_kitchen", "قهوة إسبريسو مزدوجة + كرواسون", "Double Espresso + Fresh Croissant", "Двойной эспрессо + круассан", 95.0, "مجموعة / set"),
+        // New Residential Pharmacy
+        SeedMenuItem("i_nc_4", "m_new_city_pharmacy", "واقي شمس وترطيب البشرة الساحلية", "Coastal Sunblock & Skin Care", "Солнцезащитный крем SPF 50+", 290.0, "عبوة / tube"),
+        SeedMenuItem("i_nc_5", "m_new_city_pharmacy", "طقم إسعافات أولية ومطهرات", "First Aid & Antiseptic Pack", "Аптечка и антисептик", 145.0, "عبوة / box"),
         // Al Noor Pharmacy
         SeedMenuItem("i_phar_1", "m_noor_pharmacy", "فيتامينات ومعزز مناعة", "Daily Multivitamins & Zinc", "Витамины и цинк", 185.0, "عبوة / box"),
         SeedMenuItem("i_phar_2", "m_noor_pharmacy", "مسكن وخافض حرارة + شرائط طبية", "Pain Relief & First Aid Kit", "Обезболивающее и аптечка", 120.0, "عبوة / box"),
@@ -228,41 +250,16 @@ object DabaaSeedCatalog {
         SeedMenuItem("i_atom_1", "m_atom_garden_pilot", "وجبة غداء ساخنة (بانتظار التفعيل)", "Hot Lunch Meal (Pending Approval)", "Горячий обед (ожидает)", 210.0, "وجبة / meal")
     )
 
-    val batchRuns = listOf(
-        SeedBatchRun(
-            id = "run_afternoon_14",
-            title = "رحلة فتح الله — الظهيرة | 14:00",
-            departureWindow = "14:00",
-            branchLocation = "Fathalla Km 136 - Sidi Abdel Rahman",
-            maxSlots = 8L,
-            bookedSlots = 3L,
-            deliveryFeePerOrderEgp = 55.0,
-            tripCostEgp = 250.0,
-            status = BatchRunStatus.OPEN
-        ),
-        SeedBatchRun(
-            id = "run_evening_20",
-            title = "رحلة فتح الله — المساء | 20:00",
-            departureWindow = "20:00",
-            branchLocation = "Fathalla Km 136 - Sidi Abdel Rahman",
-            maxSlots = 8L,
-            bookedSlots = 1L,
-            deliveryFeePerOrderEgp = 55.0,
-            tripCostEgp = 250.0,
-            status = BatchRunStatus.OPEN
-        )
-    )
-
     val reviews = listOf(
         SeedReview(
             id = "rev_fathalla_store",
             merchantId = "m_fathalla_km136",
             menuItemId = "",
             targetType = ReviewTargetType.STORE,
-            targetName = "فتح الله ماركت (رحلة سيدي عبد الرحمن)",
+            targetName = "فتح الله ماركت",
             authorName = "أحمد محمود — الضبعة",
             ratingStars = 5L,
-            comment = "رحلة الساعة 2 ظهراً وفّرت علينا مشوار ك 136 بالكامل، والحاجة وصلت مبردة وسليمة."
+            comment = "كل احتياجات البيت متوفرة والمندوب جاب الطلبات من الماركت في ميعادها وبحالة ممتازة."
         ),
         SeedReview(
             id = "rev_fathalla_water",

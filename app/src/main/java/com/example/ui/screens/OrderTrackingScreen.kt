@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,10 +32,14 @@ import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -41,9 +47,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.AppLanguage
 import com.example.model.DeliveryOrder
-import com.example.model.HandoffMode
 import com.example.model.OrderStatus
 import com.example.ui.i18n.DabaaStrings
 import com.example.ui.theme.CoastalTeal
@@ -73,27 +81,35 @@ fun OrderTrackingScreen(
     strings: DabaaStrings,
     onBack: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onRateOrder: (String, Int) -> Unit
+    onRateOrder: (String, Int) -> Unit,
+    onCancelOrder: ((String) -> Unit)? = null,
+    onReorder: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
     val st = order.statusEnum()
     val activeStepIndex = when (st) {
         OrderStatus.PENDING, OrderStatus.ACCEPTED -> 0
-        OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP -> 1
-        OrderStatus.PICKED_UP -> 2
-        OrderStatus.DELIVERED -> 3
+        OrderStatus.PREPARING -> 1
+        OrderStatus.READY_FOR_PICKUP -> 2
+        OrderStatus.PICKED_UP -> 3
+        OrderStatus.DELIVERED -> 4
         OrderStatus.CANCELLED -> -1
     }
-    val progress = when (st) {
-        OrderStatus.PENDING -> 0.16f
-        OrderStatus.ACCEPTED -> 0.28f
-        OrderStatus.PREPARING -> 0.50f
-        OrderStatus.READY_FOR_PICKUP -> 0.68f
+    val targetProgress = when (st) {
+        OrderStatus.PENDING -> 0.14f
+        OrderStatus.ACCEPTED -> 0.24f
+        OrderStatus.PREPARING -> 0.45f
+        OrderStatus.READY_FOR_PICKUP -> 0.65f
         OrderStatus.PICKED_UP -> 0.85f
         OrderStatus.DELIVERED -> 1.0f
         OrderStatus.CANCELLED -> 0.0f
     }
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 400),
+        label = "order_progress"
+    )
 
     val stages = listOf(
         TrackingStage(
@@ -104,16 +120,17 @@ fun OrderTrackingScreen(
         TrackingStage(
             title = strings.stagePreparingTitle,
             description = strings.stagePreparingDesc,
+            icon = Icons.Default.Restaurant
+        ),
+        TrackingStage(
+            title = strings.stageReadyForPickupTitle,
+            description = strings.stageReadyForPickupDesc,
             icon = Icons.Default.Inventory2
         ),
         TrackingStage(
             title = strings.stageOnTheWayTitle,
             description = strings.stageOnTheWayDesc,
-            icon = if (order.handoffEnum() == HandoffMode.FATHALLA_BATCH) {
-                Icons.Default.LocalShipping
-            } else {
-                Icons.Default.DirectionsBike
-            }
+            icon = Icons.Default.DirectionsBike
         ),
         TrackingStage(
             title = strings.stageDeliveredTitle,
@@ -121,6 +138,22 @@ fun OrderTrackingScreen(
             icon = Icons.Default.CheckCircle
         )
     )
+
+    val courierStatusMessage = when (st) {
+        OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.PREPARING -> strings.courierWaitingPrep
+        OrderStatus.READY_FOR_PICKUP -> strings.courierReadyPickup
+        OrderStatus.PICKED_UP -> strings.courierOnWay
+        OrderStatus.DELIVERED -> strings.courierArrived
+        OrderStatus.CANCELLED -> strings.orderCancelledDesc
+    }
+    val etaLabel = when (st) {
+        OrderStatus.PENDING, OrderStatus.ACCEPTED -> "25–35 ${strings.mins}"
+        OrderStatus.PREPARING -> "18–25 ${strings.mins}"
+        OrderStatus.READY_FOR_PICKUP -> "12–18 ${strings.mins}"
+        OrderStatus.PICKED_UP -> "5–12 ${strings.mins}"
+        OrderStatus.DELIVERED -> strings.stageDeliveredTitle
+        OrderStatus.CANCELLED -> "—"
+    }
 
     Column(
         modifier = Modifier
@@ -136,7 +169,7 @@ fun OrderTrackingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -170,25 +203,30 @@ fun OrderTrackingScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(end = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(end = 4.dp)
                 ) {
                     AppLanguage.entries.forEach { entry ->
                         val selected = entry == lang
-                        Surface(
+                        Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .testTag("tracking_lang_${entry.code.lowercase()}")
                                 .clickable { onLanguageChange(entry) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = entry.code,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = entry.code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -274,7 +312,7 @@ fun OrderTrackingScreen(
 
                             if (st != OrderStatus.CANCELLED) {
                                 LinearProgressIndicator(
-                                    progress = { progress },
+                                    progress = { animatedProgress },
                                     color = Color.White,
                                     trackColor = Color(0x44FFFFFF),
                                     modifier = Modifier
@@ -288,7 +326,129 @@ fun OrderTrackingScreen(
                 }
             }
 
-            // Cancelled Notice OR 4-Stage Live Stepper Timeline
+            // Courier & El Dabaa Delivery Route Card
+            if (st != OrderStatus.CANCELLED) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tracking_courier_card"),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Surface(
+                                        color = if (st == OrderStatus.PICKED_UP) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (st == OrderStatus.PICKED_UP) Icons.Default.DirectionsBike else Icons.Default.LocalShipping,
+                                            contentDescription = null,
+                                            tint = if (st == OrderStatus.PICKED_UP) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .padding(8.dp)
+                                                .size(20.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = strings.courierSectionTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = courierStatusMessage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = etaLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Storefront,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "${strings.driverPickupFromLabel}: ${order.merchantName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                val dropOffText = buildString {
+                                    append("${strings.driverDeliverToLabel}: ${order.zoneName}")
+                                    if (order.customerNotes.isNotBlank()) {
+                                        append(" — ${order.customerNotes}")
+                                    }
+                                }
+                                Text(
+                                    text = dropOffText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Cancelled Notice OR 5-Stage Live Stepper Timeline
             item {
                 if (st == OrderStatus.CANCELLED) {
                     Card(
@@ -320,6 +480,7 @@ fun OrderTrackingScreen(
                             .fillMaxWidth()
                             .testTag("tracking_timeline_card"),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Column(
@@ -327,7 +488,7 @@ fun OrderTrackingScreen(
                             verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             stages.forEachIndexed { index, stage ->
-                                val isCompleted = index < activeStepIndex || (index == 3 && st == OrderStatus.DELIVERED)
+                                val isCompleted = index < activeStepIndex || (index == stages.lastIndex && st == OrderStatus.DELIVERED)
                                 val isCurrent = index == activeStepIndex && st != OrderStatus.DELIVERED
                                 val isLast = index == stages.lastIndex
 
@@ -371,7 +532,7 @@ fun OrderTrackingScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .width(3.dp)
-                                                    .height(42.dp)
+                                                    .height(40.dp)
                                                     .background(
                                                         if (index < activeStepIndex) StatusSuccess
                                                         else MaterialTheme.colorScheme.surfaceVariant
@@ -386,7 +547,7 @@ fun OrderTrackingScreen(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(bottom = if (isLast) 0.dp else 18.dp),
+                                            .padding(bottom = if (isLast) 0.dp else 16.dp),
                                         verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Row(
@@ -439,6 +600,7 @@ fun OrderTrackingScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(
@@ -497,44 +659,6 @@ fun OrderTrackingScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (order.batchRunId.isNotBlank()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocalShipping,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = strings.batchTripLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                        if (order.customerNotes.isNotBlank()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = order.customerNotes,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        }
 
                         HorizontalDivider()
 
@@ -553,6 +677,27 @@ fun OrderTrackingScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+                }
+            }
+
+            // Allow cancelling only while PENDING before the merchant confirms
+            if (st == OrderStatus.PENDING && onCancelOrder != null) {
+                item {
+                    OutlinedButton(
+                        onClick = { onCancelOrder(order.id) },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("tracking_cancel_order_btn")
+                    ) {
+                        Text(
+                            text = strings.cancelPendingOrderBtn,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -597,6 +742,31 @@ fun OrderTrackingScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            if ((st == OrderStatus.DELIVERED || st == OrderStatus.CANCELLED) && onReorder != null) {
+                item {
+                    Button(
+                        onClick = onReorder,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("tracking_reorder_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Replay,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.reorderBtn,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

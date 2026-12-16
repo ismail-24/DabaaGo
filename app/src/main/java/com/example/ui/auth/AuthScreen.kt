@@ -2,13 +2,18 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,19 +22,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,26 +50,33 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
@@ -67,6 +85,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
 import com.example.model.WorkspaceRole
 import com.example.ui.i18n.stringsFor
@@ -77,11 +96,18 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 fun attemptAutoSignIn(
     context: Context,
@@ -92,6 +118,10 @@ fun attemptAutoSignIn(
 ) {
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
+        return
+    }
+    val activity = context.findActivity() ?: run {
+        onUnauthenticated()
         return
     }
     val clientId = try {
@@ -111,7 +141,7 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(context, request).credential
+            val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -119,6 +149,8 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             onUnauthenticated()
         }
@@ -131,8 +163,13 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: () -> Unit = {},
+    onBeforeLaunch: (suspend () -> Unit)? = null
 ) {
+    val activity = context.findActivity() ?: run {
+        onAuthError("Unable to launch Google Sign-In without an Activity context")
+        return
+    }
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
@@ -145,8 +182,7 @@ fun onGoogleSignInClicked(
         .build()
     scope.launch {
         try {
-            val activity = context as? Activity
-                ?: throw IllegalStateException("Activity context required for Google Sign-In")
+            onBeforeLaunch?.invoke()
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
@@ -158,6 +194,8 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed")
@@ -184,23 +222,39 @@ fun signOut(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
     selectedLanguage: AppLanguage,
     selectedAccountType: WorkspaceRole? = null,
+    initialZoneId: String = "dabaa_center",
+    initialDisplayName: String = "",
     isDarkTheme: Boolean = false,
     onToggleTheme: () -> Unit = {},
     onLanguageSelected: (AppLanguage) -> Unit,
     onAccountTypeSelected: (WorkspaceRole) -> Unit = {},
+    onSaveSetupDraft: suspend (
+        role: WorkspaceRole?,
+        zoneId: String,
+        displayName: String,
+        markPendingSetup: Boolean
+    ) -> Unit = { _, _, _, _ -> },
     onReplayIntro: () -> Unit = {},
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    var isSignUpMode by rememberSaveable { mutableStateOf(false) }
+    var fullNameInput by rememberSaveable(initialDisplayName) { mutableStateOf(initialDisplayName) }
+    var selectedZoneId by rememberSaveable(initialZoneId) {
+        mutableStateOf(initialZoneId.ifBlank { "dabaa_center" })
+    }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val activeRole = selectedAccountType?.takeIf { it != WorkspaceRole.ADMIN }
     val strings = stringsFor(selectedLanguage)
     val layoutDirection = if (selectedLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
@@ -214,7 +268,7 @@ fun AuthScreen(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 520.dp)
+                    .widthIn(max = 540.dp)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp),
@@ -227,9 +281,11 @@ fun AuthScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.TextButton(
+                        TextButton(
                             onClick = onReplayIntro,
-                            modifier = Modifier.testTag("auth_replay_intro")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("auth_replay_intro")
                         ) {
                             Text(strings.replayIntro)
                         }
@@ -276,7 +332,7 @@ fun AuthScreen(
                     }
                 }
 
-                // Hero Card
+                // Hero Banner with Firebase Security Badge
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
@@ -285,7 +341,7 @@ fun AuthScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp)
+                            .height(185.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_dabaa_hero),
@@ -298,31 +354,99 @@ fun AuthScreen(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color(0xCC092A34))
+                                        listOf(Color(0x33092A34), Color(0xD9092A34))
                                     )
                                 )
                         )
+                        Surface(
+                            color = Color(0xE60F4C5C),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = Color(0xFF8BE9D8),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = strings.authFirebaseVerifiedBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(20.dp)
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = strings.appTitle,
-                                style = MaterialTheme.typography.displaySmall,
+                                text = if (isSignUpMode) strings.authSignUpHeading else strings.authSignInHeading,
+                                style = MaterialTheme.typography.titleLarge,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = strings.tagline,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFE0F4F8)
+                                text = if (isSignUpMode) strings.authSignUpSubtitle else strings.signInSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFE0F4F8),
+                                maxLines = 2
                             )
                         }
                     }
                 }
 
-                // Account Type Selector right from the start
+                // Segmented Login / Create Account Switcher
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AuthModeTabButton(
+                            label = strings.authModeSignInTab,
+                            icon = Icons.Default.Login,
+                            selected = !isSignUpMode,
+                            onClick = {
+                                isSignUpMode = false
+                                errorMessage = null
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auth_tab_signin")
+                        )
+                        AuthModeTabButton(
+                            label = strings.authModeSignUpTab,
+                            icon = Icons.Default.PersonAdd,
+                            selected = isSignUpMode,
+                            onClick = {
+                                isSignUpMode = true
+                                errorMessage = null
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auth_tab_signup")
+                        )
+                    }
+                }
+
+                // Role Picker Card (El Dabaa Customer, Delivery Driver, Store Owner)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -334,7 +458,7 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = strings.chooseAccountTypeTitle,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -351,38 +475,38 @@ fun AuthScreen(
                             AuthRoleChip(
                                 icon = Icons.Default.ShoppingBag,
                                 title = strings.roleCustomerTitle,
-                                selected = selectedAccountType == WorkspaceRole.CUSTOMER,
+                                selected = activeRole == WorkspaceRole.CUSTOMER,
                                 onClick = { onAccountTypeSelected(WorkspaceRole.CUSTOMER) },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("auth_role_customer")
                             )
                             AuthRoleChip(
-                                icon = Icons.Default.Storefront,
-                                title = strings.roleMerchantTitle,
-                                selected = selectedAccountType == WorkspaceRole.MERCHANT,
-                                onClick = { onAccountTypeSelected(WorkspaceRole.MERCHANT) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_role_merchant")
-                            )
-                            AuthRoleChip(
                                 icon = Icons.Default.DirectionsBike,
                                 title = strings.roleDriverTitle,
-                                selected = selectedAccountType == WorkspaceRole.DRIVER,
+                                selected = activeRole == WorkspaceRole.DRIVER,
                                 onClick = { onAccountTypeSelected(WorkspaceRole.DRIVER) },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("auth_role_driver")
                             )
+                            AuthRoleChip(
+                                icon = Icons.Default.Storefront,
+                                title = strings.roleMerchantTitle,
+                                selected = activeRole == WorkspaceRole.MERCHANT,
+                                onClick = { onAccountTypeSelected(WorkspaceRole.MERCHANT) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("auth_role_merchant")
+                            )
                         }
 
-                        if (selectedAccountType != null) {
-                            val roleDesc = when (selectedAccountType) {
-                                WorkspaceRole.CUSTOMER -> strings.roleCustomerDesc
+                        if (activeRole != null) {
+                            val roleCoverageNote = when (activeRole) {
+                                WorkspaceRole.CUSTOMER -> strings.authAccountCoverageCustomer
+                                WorkspaceRole.DRIVER -> strings.authAccountCoverageDriver
                                 WorkspaceRole.MERCHANT -> strings.roleMerchantDesc
-                                WorkspaceRole.DRIVER -> strings.roleDriverDesc
-                                WorkspaceRole.ADMIN -> strings.roleCustomerDesc
+                                WorkspaceRole.ADMIN -> strings.authAccountCoverageCustomer
                             }
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
@@ -390,7 +514,7 @@ fun AuthScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = roleDesc,
+                                    text = roleCoverageNote,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(10.dp)
@@ -406,6 +530,100 @@ fun AuthScreen(
                     }
                 }
 
+                // Account Creation Details (Full Name & Primary El Dabaa Area)
+                AnimatedVisibility(visible = isSignUpMode) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = fullNameInput,
+                                onValueChange = { fullNameInput = it.take(80) },
+                                label = { Text(strings.authFullNameLabel) },
+                                placeholder = { Text(strings.authFullNameHint) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    imeAction = ImeAction.Done
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_full_name_input")
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.authPreferredZoneLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                DabaaSeedCatalog.zones.forEach { zone ->
+                                    val isDriver = activeRole == WorkspaceRole.DRIVER
+                                    val zoneRate = if (isDriver) {
+                                        "${zone.driverPayoutEgp.toInt()} ${strings.egp}"
+                                    } else {
+                                        "${zone.deliveryFeeEgp.toInt()} ${strings.egp}"
+                                    }
+                                    FilterChip(
+                                        selected = selectedZoneId == zone.id,
+                                        onClick = { selectedZoneId = zone.id },
+                                        label = {
+                                            Text(
+                                                text = "${zone.localizedName(selectedLanguage)} · $zoneRate",
+                                                maxLines = 1
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("auth_zone_${zone.id}")
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = strings.authGoogleAccountNotice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (errorMessage != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
@@ -414,7 +632,7 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = errorMessage!!,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(14.dp)
                         )
@@ -427,9 +645,19 @@ fun AuthScreen(
                     onClick = {
                         isLoading = true
                         errorMessage = null
+                        val chosenRole = activeRole ?: WorkspaceRole.CUSTOMER
                         onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,
+                            onBeforeLaunch = {
+                                onAccountTypeSelected(chosenRole)
+                                onSaveSetupDraft(
+                                    chosenRole,
+                                    selectedZoneId,
+                                    if (isSignUpMode) fullNameInput else "",
+                                    isSignUpMode
+                                )
+                            },
                             onAuthSuccess = {
                                 isLoading = false
                                 onAuthSuccess()
@@ -457,9 +685,42 @@ fun AuthScreen(
                             strokeWidth = 2.dp
                         )
                     } else {
+                        Icon(
+                            imageVector = if (isSignUpMode) Icons.Default.PersonAdd else Icons.Default.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = strings.signInWithGoogle,
-                            style = MaterialTheme.typography.titleMedium
+                            text = if (isSignUpMode) strings.createAccountWithGoogle else strings.signInWithGoogle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isSignUpMode) strings.authSwitchToSignInPrompt else strings.authSwitchToSignUpPrompt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            isSignUpMode = !isSignUpMode
+                            errorMessage = null
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("auth_switch_mode_button")
+                    ) {
+                        Text(
+                            text = if (isSignUpMode) strings.authModeSignInTab else strings.authModeSignUpTab,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -469,8 +730,50 @@ fun AuthScreen(
 }
 
 @Composable
+private fun AuthModeTabButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp)),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        shadowElevation = if (selected) 2.dp else 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun AuthRoleChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -478,7 +781,9 @@ private fun AuthRoleChip(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.clip(RoundedCornerShape(16.dp)),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null

@@ -23,10 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
@@ -81,6 +83,7 @@ import com.example.data.DabaaRepository
 import com.example.data.OnboardingPreferences
 import com.example.data.OnboardingState
 import com.example.model.AppLanguage
+import com.example.model.OrderStatus
 import com.example.model.UiState
 import com.example.model.WorkspaceRole
 import com.example.ui.auth.AuthScreen
@@ -94,6 +97,7 @@ import com.example.ui.screens.DabaaOnboardingScreen
 import com.example.ui.screens.DabaaSplashScreen
 import com.example.ui.screens.DriverDashboardScreen
 import com.example.ui.screens.MerchantDashboardScreen
+import com.example.ui.screens.OrderHistoryScreen
 import com.example.ui.screens.RoleSelectionScreen
 import com.example.ui.theme.DabaaGoTheme
 import com.example.ui.viewmodel.DabaaViewModel
@@ -212,6 +216,8 @@ fun AppNavigation(
             AuthScreen(
                 selectedLanguage = onboardingState.language,
                 selectedAccountType = selectedAccountType,
+                initialZoneId = onboardingState.defaultZoneId,
+                initialDisplayName = onboardingState.customDisplayName,
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 onLanguageSelected = { lang ->
@@ -219,6 +225,14 @@ fun AppNavigation(
                 },
                 onAccountTypeSelected = { role ->
                     scope.launch { onboardingPrefs.setAccountType(role) }
+                },
+                onSaveSetupDraft = { role, zoneId, customName, markPending ->
+                    onboardingPrefs.saveAuthSetupDraft(
+                        role = role,
+                        defaultZoneId = zoneId,
+                        customDisplayName = customName,
+                        markPendingSetup = markPending
+                    )
                 },
                 onReplayIntro = { forceOnboarding = true },
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser }
@@ -249,6 +263,9 @@ fun AppNavigation(
         }
         else -> {
             key(user.uid) {
+                val resolvedName = onboardingState.customDisplayName.ifBlank {
+                    user.displayName ?: user.email ?: "El Dabaa User"
+                }
                 val viewModel: DabaaViewModel = viewModel(
                     key = user.uid,
                     factory = viewModelFactory {
@@ -259,17 +276,32 @@ fun AppNavigation(
                             DabaaViewModel(
                                 repository = DabaaRepository(db),
                                 currentUserId = user.uid,
-                                displayName = user.displayName ?: user.email ?: "El Dabaa User",
-                                initialLanguage = onboardingState.language
+                                displayName = resolvedName,
+                                initialLanguage = onboardingState.language,
+                                initialZoneId = onboardingState.defaultZoneId,
+                                initialRole = selectedAccountType
                             )
                         }
                     }
                 )
+                LaunchedEffect(user.uid, onboardingState.hasPendingSetup) {
+                    if (onboardingState.hasPendingSetup) {
+                        viewModel.applyAccountRegistrationSetup(
+                            customName = onboardingState.customDisplayName,
+                            zoneId = onboardingState.defaultZoneId,
+                            role = selectedAccountType
+                        )
+                        onboardingPrefs.clearPendingSetup()
+                    }
+                }
                 DabaaMainShell(
                     viewModel = viewModel,
                     accountRole = selectedAccountType,
                     isDarkTheme = isDarkTheme,
                     onToggleTheme = onToggleTheme,
+                    onSyncLanguage = { lang ->
+                        scope.launch { onboardingPrefs.setLanguage(lang) }
+                    },
                     onSwitchAccountType = { forceRoleSelection = true },
                     onSignOut = {
                         forceRoleSelection = false
@@ -290,6 +322,7 @@ fun DabaaMainShell(
     accountRole: WorkspaceRole,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onSyncLanguage: (AppLanguage) -> Unit,
     onSwitchAccountType: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -300,7 +333,6 @@ fun DabaaMainShell(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val cartMerchant by viewModel.cartMerchant.collectAsStateWithLifecycle()
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
-    val selectedBatchRun by viewModel.selectedBatchRun.collectAsStateWithLifecycle()
     val isCartOpen by viewModel.isCartOpen.collectAsStateWithLifecycle()
     val trackedOrderId by viewModel.trackedOrderId.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
@@ -331,7 +363,8 @@ fun DabaaMainShell(
     val navItems = when (accountRole) {
         WorkspaceRole.CUSTOMER -> listOf(
             Triple(strings.tabExplore, Icons.Default.Home, "nav_explore"),
-            Triple(strings.tabOrders, Icons.Default.ReceiptLong, "nav_orders")
+            Triple(strings.tabOrders, Icons.Default.ReceiptLong, "nav_orders"),
+            Triple(strings.tabOrderHistory, Icons.Default.History, "nav_order_history")
         )
         WorkspaceRole.MERCHANT -> listOf(
             Triple(strings.merchantTabOrders, Icons.Default.ReceiptLong, "nav_merchant_orders"),
@@ -339,7 +372,7 @@ fun DabaaMainShell(
         )
         WorkspaceRole.DRIVER -> listOf(
             Triple(strings.driverTabTasks, Icons.Default.DirectionsBike, "nav_driver_tasks"),
-            Triple(strings.driverTabBatch, Icons.Default.LocalShipping, "nav_driver_batch")
+            Triple(strings.driverOpenLiveMapBtn, Icons.Default.Map, "nav_driver_live_map")
         )
         WorkspaceRole.ADMIN -> listOf(
             Triple(strings.tabExplore, Icons.Default.Home, "nav_explore")
@@ -354,6 +387,13 @@ fun DabaaMainShell(
     }
 
     val showCartAction = accountRole == WorkspaceRole.CUSTOMER && !isCartOpen
+    val activeOrdersCount = remember(state, accountRole) {
+        if (accountRole != WorkspaceRole.CUSTOMER) 0
+        else (state as? UiState.Success)?.data?.orders?.count {
+            val st = it.statusEnum()
+            st != OrderStatus.DELIVERED && st != OrderStatus.CANCELLED
+        } ?: 0
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -440,6 +480,7 @@ fun DabaaMainShell(
                                             text = { Text(entry.nativeLabel) },
                                             onClick = {
                                                 viewModel.setLanguage(entry)
+                                                onSyncLanguage(entry)
                                                 showLangMenu = false
                                             }
                                         )
@@ -459,18 +500,26 @@ fun DabaaMainShell(
                     )
                 },
                 bottomBar = {
-                    if (!useRail && !(accountRole == WorkspaceRole.CUSTOMER && isCartOpen)) {
+                    if (!useRail && navItems.size > 1 && !(accountRole == WorkspaceRole.CUSTOMER && isCartOpen)) {
                         NavigationBar {
                             navItems.forEachIndexed { index, (label, icon, tag) ->
                                 NavigationBarItem(
                                     selected = activeTab == index,
                                     onClick = {
                                         activeTab = index
-                                        if (accountRole == WorkspaceRole.CUSTOMER && index != 1) {
+                                        if (accountRole == WorkspaceRole.CUSTOMER && index != 1 && index != 2) {
                                             viewModel.closeOrderTracking()
                                         }
                                     },
-                                    icon = { Icon(icon, contentDescription = label) },
+                                    icon = {
+                                        if (accountRole == WorkspaceRole.CUSTOMER && index == 1 && activeOrdersCount > 0) {
+                                            BadgedBox(badge = { Badge { Text("$activeOrdersCount") } }) {
+                                                Icon(icon, contentDescription = label)
+                                            }
+                                        } else {
+                                            Icon(icon, contentDescription = label)
+                                        }
+                                    },
                                     label = { Text(label, maxLines = 1) },
                                     modifier = Modifier.testTag(tag)
                                 )
@@ -484,18 +533,26 @@ fun DabaaMainShell(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    if (useRail && !(accountRole == WorkspaceRole.CUSTOMER && isCartOpen)) {
+                    if (useRail && navItems.size > 1 && !(accountRole == WorkspaceRole.CUSTOMER && isCartOpen)) {
                         NavigationRail {
                             navItems.forEachIndexed { index, (label, icon, tag) ->
                                 NavigationRailItem(
                                     selected = activeTab == index,
                                     onClick = {
                                         activeTab = index
-                                        if (accountRole == WorkspaceRole.CUSTOMER && index != 1) {
+                                        if (accountRole == WorkspaceRole.CUSTOMER && index != 1 && index != 2) {
                                             viewModel.closeOrderTracking()
                                         }
                                     },
-                                    icon = { Icon(icon, contentDescription = label) },
+                                    icon = {
+                                        if (accountRole == WorkspaceRole.CUSTOMER && index == 1 && activeOrdersCount > 0) {
+                                            BadgedBox(badge = { Badge { Text("$activeOrdersCount") } }) {
+                                                Icon(icon, contentDescription = label)
+                                            }
+                                        } else {
+                                            Icon(icon, contentDescription = label)
+                                        }
+                                    },
                                     label = { Text(label) },
                                     modifier = Modifier.testTag(tag)
                                 )
@@ -556,12 +613,9 @@ fun DabaaMainShell(
                                                     selectedZoneId = selectedZoneId,
                                                     cartMerchant = cartMerchant,
                                                     cartItems = cartItems,
-                                                    batchRuns = snapshot.batchRuns,
-                                                    selectedBatchRun = selectedBatchRun,
                                                     isBusy = isBusy,
                                                     onBack = { viewModel.closeCart() },
                                                     onZoneChange = viewModel::setZone,
-                                                    onSelectBatchRun = { viewModel.selectBatchRun(it) },
                                                     onUpdateCartQty = viewModel::updateCartQuantity,
                                                     onClearCart = viewModel::clearCart,
                                                     onPlaceOrder = { handoff, payment, notes ->
@@ -585,8 +639,58 @@ fun DabaaMainShell(
                                                     trackedOrderId = trackedOrderId,
                                                     onSelectOrder = viewModel::openOrderTracking,
                                                     onCloseTracking = viewModel::closeOrderTracking,
-                                                    onLanguageChange = viewModel::setLanguage,
-                                                    onRateOrder = viewModel::rateOrder
+                                                    onLanguageChange = { selectedLang ->
+                                                        viewModel.setLanguage(selectedLang)
+                                                        onSyncLanguage(selectedLang)
+                                                    },
+                                                    onRateOrder = viewModel::rateOrder,
+                                                    onCancelOrder = { orderId ->
+                                                        viewModel.advanceOrderStatus(orderId, OrderStatus.CANCELLED)
+                                                    },
+                                                    onOpenOrderHistory = {
+                                                        viewModel.closeOrderTracking()
+                                                        activeTab = 2
+                                                    },
+                                                    onReorder = { order ->
+                                                        viewModel.reorderFromOrder(
+                                                            order = order,
+                                                            merchants = snapshot.merchants,
+                                                            menuItems = snapshot.menuItems,
+                                                            unavailableStoreMsg = strings.reorderStoreClosedMsg,
+                                                            unavailableItemsMsg = strings.reorderItemsUnavailableMsg,
+                                                            reorderedToast = strings.reorderSuccessMsg,
+                                                            onOpenedCart = { viewModel.closeOrderTracking() }
+                                                        )
+                                                    }
+                                                )
+                                            } else if (activeTab == 2) {
+                                                OrderHistoryScreen(
+                                                    lang = lang,
+                                                    strings = strings,
+                                                    orders = snapshot.orders,
+                                                    trackedOrderId = trackedOrderId,
+                                                    onSelectOrder = viewModel::openOrderTracking,
+                                                    onCloseTracking = viewModel::closeOrderTracking,
+                                                    onLanguageChange = { selectedLang ->
+                                                        viewModel.setLanguage(selectedLang)
+                                                        onSyncLanguage(selectedLang)
+                                                    },
+                                                    onRateOrder = viewModel::rateOrder,
+                                                    onReorder = { order ->
+                                                        viewModel.reorderFromOrder(
+                                                            order = order,
+                                                            merchants = snapshot.merchants,
+                                                            menuItems = snapshot.menuItems,
+                                                            unavailableStoreMsg = strings.reorderStoreClosedMsg,
+                                                            unavailableItemsMsg = strings.reorderItemsUnavailableMsg,
+                                                            reorderedToast = strings.reorderSuccessMsg,
+                                                            onOpenedCart = { viewModel.closeOrderTracking() }
+                                                        )
+                                                    },
+                                                    onBrowseStores = {
+                                                        viewModel.closeOrderTracking()
+                                                        activeTab = 0
+                                                    }
                                                 )
                                             } else {
                                                 CustomerExploreScreen(
@@ -597,19 +701,19 @@ fun DabaaMainShell(
                                                     searchQuery = searchQuery,
                                                     merchants = snapshot.merchants,
                                                     menuItems = snapshot.menuItems,
-                                                    batchRuns = snapshot.batchRuns,
                                                     cartMerchant = cartMerchant,
                                                     cartItems = cartItems,
-                                                    selectedBatchRun = selectedBatchRun,
                                                     reviews = snapshot.reviews,
                                                     isBusy = isBusy,
-                                                    onLanguageChange = viewModel::setLanguage,
+                                                    onLanguageChange = { selectedLang ->
+                                                        viewModel.setLanguage(selectedLang)
+                                                        onSyncLanguage(selectedLang)
+                                                    },
                                                     onZoneChange = viewModel::setZone,
                                                     onCategoryChange = viewModel::setCategory,
                                                     onSearchChange = viewModel::setSearchQuery,
                                                     onAddToCart = viewModel::addToCart,
                                                     onUpdateCartQty = viewModel::updateCartQuantity,
-                                                    onSelectBatchRun = viewModel::selectBatchRun,
                                                     onOpenCart = { viewModel.openCart() },
                                                     onSubmitReview = { merchantId, menuItemId, targetType, targetName, stars, comment, onDone ->
                                                         viewModel.submitReview(
@@ -635,10 +739,40 @@ fun DabaaMainShell(
                                                 strings = strings,
                                                 subTab = activeTab,
                                                 merchants = snapshot.merchants,
+                                                menuItems = snapshot.menuItems,
                                                 orders = snapshot.orders,
                                                 onToggleMerchantOpen = viewModel::toggleMerchantOpen,
                                                 onAdvanceOrderStatus = viewModel::advanceOrderStatus,
-                                                onAddMenuItem = viewModel::addMenuItem
+                                                onAddMenuItem = { mId, ar, en, ru, price, unit ->
+                                                    viewModel.addMenuItem(
+                                                        merchantId = mId,
+                                                        nameAr = ar,
+                                                        nameEn = en,
+                                                        nameRu = ru,
+                                                        priceEgp = price,
+                                                        unitLabel = unit,
+                                                        successToast = strings.productSavedMsg
+                                                    )
+                                                },
+                                                onUpdateMenuItem = { itemId, ar, en, ru, price, unit, avail ->
+                                                    viewModel.updateMenuItem(
+                                                        itemId = itemId,
+                                                        nameAr = ar,
+                                                        nameEn = en,
+                                                        nameRu = ru,
+                                                        priceEgp = price,
+                                                        unitLabel = unit,
+                                                        available = avail,
+                                                        successToast = strings.productSavedMsg
+                                                    )
+                                                },
+                                                onToggleMenuItemAvailable = viewModel::toggleMenuItemAvailable,
+                                                onDeleteMenuItem = { itemId ->
+                                                    viewModel.deleteMenuItem(
+                                                        itemId = itemId,
+                                                        successToast = strings.productDeletedMsg
+                                                    )
+                                                }
                                             )
                                         }
 
@@ -646,12 +780,11 @@ fun DabaaMainShell(
                                             DriverDashboardScreen(
                                                 lang = lang,
                                                 strings = strings,
-                                                subTab = activeTab,
                                                 orders = snapshot.orders,
-                                                batchRuns = snapshot.batchRuns,
-                                                onAdvanceOrderStatus = viewModel::advanceOrderStatus,
-                                                onUpdateBatchStatus = viewModel::updateBatchStatus,
-                                                onOpenBatchTab = { activeTab = 1 }
+                                                merchants = snapshot.merchants,
+                                                subTab = activeTab,
+                                                onSwitchToTasksTab = { activeTab = 0 },
+                                                onAdvanceOrderStatus = viewModel::advanceOrderStatus
                                             )
                                         }
 
