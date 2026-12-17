@@ -84,6 +84,7 @@ fun CartScreen(
     onUpdateCartQty: (String, Int) -> Unit,
     onClearCart: () -> Unit,
     onClearBatchRun: () -> Unit = {},
+    onSelectBatchRun: (String?) -> Unit = {},
     onPlaceOrder: (HandoffMode, PaymentMethod, String) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -139,7 +140,9 @@ fun CartScreen(
                 if (cartItems.isNotEmpty()) {
                     TextButton(
                         onClick = onClearCart,
-                        modifier = Modifier.testTag("cart_clear_button")
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("cart_clear_button")
                     ) {
                         Text(strings.clearCart, color = MaterialTheme.colorScheme.error)
                     }
@@ -316,26 +319,36 @@ fun CartScreen(
                     }
                 }
 
-                if (activeBatchRun != null) {
+                if (cartMerchant.id == "m_fathalla_km136") {
                     item {
+                        val cardBg = if (activeBatchRun != null) {
+                            StatusSuccessContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                        }
+                        val cardBorderColor = if (activeBatchRun != null) {
+                            StatusSuccess.copy(alpha = 0.35f)
+                        } else {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                        }
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("cart_batch_run_card"),
-                            colors = CardDefaults.cardColors(containerColor = StatusSuccessContainer),
-                            border = BorderStroke(1.dp, StatusSuccess.copy(alpha = 0.35f)),
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            border = BorderStroke(1.dp, cardBorderColor),
                             shape = RoundedCornerShape(18.dp)
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Surface(
-                                        color = StatusSuccess,
+                                        color = if (activeBatchRun != null) StatusSuccess else MaterialTheme.colorScheme.secondary,
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
                                         Icon(
@@ -349,38 +362,65 @@ fun CartScreen(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = strings.fathallaBatchCartTitle,
+                                            text = if (activeBatchRun != null) strings.fathallaBatchCartTitle else strings.cartSelectBatchTripTitle,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = StatusSuccess,
+                                            color = if (activeBatchRun != null) StatusSuccess else MaterialTheme.colorScheme.secondary,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "${activeBatchRun.localizedTitle(lang)} · ${activeBatchRun.departureTimeLabel}",
+                                            text = if (activeBatchRun != null) {
+                                                "${activeBatchRun.localizedTitle(lang)} · ${activeBatchRun.departureTimeLabel}"
+                                            } else {
+                                                "${strings.cartDirectDeliveryOption} · ${activeZone.deliveryFeeEgp.roundToInt()} ${strings.egp}"
+                                            },
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = StatusSuccess,
+                                            color = if (activeBatchRun != null) StatusSuccess else MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
-                                Text(
-                                    text = activeBatchRun.localizedRoute(lang),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = StatusSuccess
-                                )
-                                Text(
-                                    text = "${activeBatchRun.batchFeeEgp.roundToInt()} ${strings.egp} · ${strings.fathallaBatchSavingsNote}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = StatusSuccess,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                OutlinedButton(
-                                    onClick = onClearBatchRun,
-                                    shape = RoundedCornerShape(12.dp),
+
+                                Row(
                                     modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("cart_clear_batch_run")
+                                        .horizontalScroll(rememberScrollState())
+                                        .testTag("cart_batch_chips_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(strings.fathallaBatchSwitchDirectBtn)
+                                    FilterChip(
+                                        selected = activeBatchRun == null,
+                                        onClick = {
+                                            onSelectBatchRun(null)
+                                            onClearBatchRun()
+                                        },
+                                        label = {
+                                            Text("${strings.cartDirectDeliveryOption} · ${activeZone.deliveryFeeEgp.roundToInt()} ${strings.egp}")
+                                        },
+                                        modifier = Modifier.testTag("cart_batch_direct_chip")
+                                    )
+                                    DabaaSeedCatalog.fathallaBatchRuns.forEach { run ->
+                                        FilterChip(
+                                            selected = activeBatchRun?.id == run.id,
+                                            onClick = { onSelectBatchRun(run.id) },
+                                            label = {
+                                                Text("${run.departureTimeLabel} · ${run.batchFeeEgp.roundToInt()} ${strings.egp}")
+                                            },
+                                            modifier = Modifier.testTag("cart_batch_chip_${run.id}")
+                                        )
+                                    }
+                                }
+
+                                if (activeBatchRun != null) {
+                                    Text(
+                                        text = activeBatchRun.localizedRoute(lang),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = StatusSuccess
+                                    )
+                                    Text(
+                                        text = "${activeBatchRun.batchFeeEgp.roundToInt()} ${strings.egp} · ${strings.fathallaBatchSavingsNote}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = StatusSuccess,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                         }
@@ -402,7 +442,10 @@ fun CartScreen(
                         OutlinedButton(
                             onClick = onBack,
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("cart_add_more_items_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
@@ -750,7 +793,36 @@ fun CartScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             SummaryRow(strings.subtotalLabel, "${subtotal.roundToInt()} ${strings.egp}")
-                            SummaryRow(strings.deliveryFeeLabel, "${deliveryFee.roundToInt()} ${strings.egp}")
+                            SummaryRow(
+                                label = if (activeBatchRun != null) {
+                                    "${strings.deliveryFeeLabel} (${activeBatchRun.departureTimeLabel})"
+                                } else {
+                                    strings.deliveryFeeLabel
+                                },
+                                value = "${deliveryFee.roundToInt()} ${strings.egp}"
+                            )
+                            if (activeBatchRun != null) {
+                                val batchSavings = (55.0 - activeBatchRun.batchFeeEgp).coerceAtLeast(0.0)
+                                if (batchSavings > 0.0) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = strings.cartBatchSavingsLabel,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = StatusSuccess,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "-${batchSavings.roundToInt()} ${strings.egp}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = StatusSuccess,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                             SummaryRow(strings.serviceFeeLabel, "${serviceFee.roundToInt()} ${strings.egp}")
                             HorizontalDivider()
                             Row(

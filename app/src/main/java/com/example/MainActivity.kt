@@ -701,6 +701,7 @@ fun DabaaMainShell(
                                                     onUpdateCartQty = viewModel::updateCartQuantity,
                                                     onClearCart = viewModel::clearCart,
                                                     onClearBatchRun = { viewModel.selectBatchRun(null) },
+                                                    onSelectBatchRun = viewModel::selectBatchRun,
                                                     onPlaceOrder = { handoff, payment, notes ->
                                                         viewModel.placeOrder(
                                                             handoffMode = handoff,

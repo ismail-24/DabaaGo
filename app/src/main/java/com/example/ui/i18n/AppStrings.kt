@@ -320,6 +320,9 @@ interface DabaaStrings {
     val showAllProductsBtn: String
     val showFewerProductsBtn: String
     val itemCategoriesFilterLabel: String
+    val cartSelectBatchTripTitle: String
+    val cartDirectDeliveryOption: String
+    val cartBatchSavingsLabel: String
 
     fun roleLabel(role: WorkspaceRole): String = when (role) {
         WorkspaceRole.CUSTOMER -> roleCustomerTitle
@@ -793,6 +796,9 @@ private object ArDabaaStrings : DabaaStrings {
     override val showAllProductsBtn = "عرض كل المنتجات"
     override val showFewerProductsBtn = "عرض أقل"
     override val itemCategoriesFilterLabel = "تصنيفات السلع"
+    override val cartSelectBatchTripTitle = "اختر رحلة فتح الله المجمعة أو التوصيل المباشر"
+    override val cartDirectDeliveryOption = "توصيل مباشر"
+    override val cartBatchSavingsLabel = "توفير الرحلة المجمعة"
 }
 
 @Immutable
@@ -1107,6 +1113,9 @@ private object EnDabaaStrings : DabaaStrings {
     override val showAllProductsBtn = "Show All Products"
     override val showFewerProductsBtn = "Show Fewer"
     override val itemCategoriesFilterLabel = "Item Categories"
+    override val cartSelectBatchTripTitle = "Choose Fathalla Batch Trip or Direct Delivery"
+    override val cartDirectDeliveryOption = "Direct Delivery"
+    override val cartBatchSavingsLabel = "Batch Trip Savings"
 }
 
 @Immutable
@@ -1421,4 +1430,7 @@ private object RuDabaaStrings : DabaaStrings {
     override val showAllProductsBtn = "Показать все товары"
     override val showFewerProductsBtn = "Свернуть"
     override val itemCategoriesFilterLabel = "Категории товаров"
+    override val cartSelectBatchTripTitle = "Выберите сборный рейс Fathalla или прямую доставку"
+    override val cartDirectDeliveryOption = "Прямая доставка"
+    override val cartBatchSavingsLabel = "Экономия на рейсе"
 }
