@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -53,19 +57,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.DabaaSeedCatalog
 import com.example.model.AppLanguage
 import com.example.model.DeliveryOrder
+import com.example.model.HandoffMode
+import com.example.model.Merchant
 import com.example.model.OrderStatus
+import com.example.notifications.OrderStatusAlert
+import com.example.notifications.OrderStatusNotifier
 import com.example.ui.i18n.DabaaStrings
 import com.example.ui.theme.CoastalTeal
 import com.example.ui.theme.DarkCoastalContainer
@@ -83,9 +96,45 @@ fun OrderTrackingScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onRateOrder: (String, Int) -> Unit,
     onCancelOrder: ((String) -> Unit)? = null,
-    onReorder: (() -> Unit)? = null
+    onReorder: (() -> Unit)? = null,
+    merchants: List<Merchant> = emptyList(),
+    statusAlerts: List<OrderStatusAlert> = emptyList(),
+    notificationsEnabled: Boolean = true,
+    onToggleNotifications: (Boolean) -> Unit = {},
+    onSendTestNotification: ((DeliveryOrder) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
+
+    val context = LocalContext.current
+    var hasOsPermission by remember(context) {
+        mutableStateOf(OrderStatusNotifier.hasNotificationPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasOsPermission = granted
+        if (granted && !notificationsEnabled) {
+            onToggleNotifications(true)
+        }
+    }
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            hasOsPermission = true
+        }
+    }
+    val pickupZoneId = remember(order, merchants) {
+        merchants.firstOrNull { it.id == order.merchantId }?.zoneId
+            ?: if (order.merchantId == "m_fathalla_km136") "sidi_abdel_rahman" else "dabaa_center"
+    }
+    val dropoffZoneId = order.zoneId.ifBlank { "dabaa_center" }
+    val orderAlerts = remember(statusAlerts, order.id) {
+        statusAlerts.filter { it.orderId == order.id }
+    }
+    val batchRun = remember(order.batchRunId) {
+        if (order.batchRunId.isNotBlank()) DabaaSeedCatalog.batchRunById(order.batchRunId) else null
+    }
 
     val st = order.statusEnum()
     val activeStepIndex = when (st) {
@@ -310,6 +359,25 @@ fun OrderTrackingScreen(
                                 color = Color(0xFFE8F6F9)
                             )
 
+                            if (batchRun != null || order.handoffEnum() == HandoffMode.FATHALLA_BATCH) {
+                                Surface(
+                                    color = Color(0x33FFFFFF),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = if (batchRun != null) {
+                                            "${strings.trackingBatchRunBadge} · ${batchRun.localizedTitle(lang)} (${batchRun.departureTimeLabel})"
+                                        } else {
+                                            strings.trackingBatchRunBadge
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
                             if (st != OrderStatus.CANCELLED) {
                                 LinearProgressIndicator(
                                     progress = { animatedProgress },
@@ -323,6 +391,65 @@ fun OrderTrackingScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Live Status Notifications Toggle & Permission Prompt
+            item {
+                OrderNotificationsSettingsCard(
+                    strings = strings,
+                    notificationsEnabled = notificationsEnabled,
+                    hasOsPermission = hasOsPermission,
+                    onToggleNotifications = { enabled ->
+                        onToggleNotifications(enabled)
+                        if (enabled && !hasOsPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    onRequestPermission = requestNotificationPermission,
+                    onTestNotification = {
+                        if (!hasOsPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        if (onSendTestNotification != null) {
+                            onSendTestNotification(order)
+                        } else {
+                            val (title, body) = OrderStatusNotifier.buildStatusMessage(
+                                status = st,
+                                merchantName = order.merchantName,
+                                zoneName = order.zoneName,
+                                lang = lang,
+                                strings = strings
+                            )
+                            OrderStatusNotifier.showStatusNotification(
+                                context = context,
+                                alert = OrderStatusAlert(
+                                    id = "${order.id}_test_${System.currentTimeMillis()}",
+                                    orderId = order.id,
+                                    merchantName = order.merchantName,
+                                    zoneName = order.zoneName,
+                                    status = st,
+                                    title = title,
+                                    message = body,
+                                    timestampMillis = System.currentTimeMillis()
+                                ),
+                                strings = strings
+                            )
+                        }
+                    }
+                )
+            }
+
+            // Live El Dabaa & New Residential City Delivery Map
+            if (st != OrderStatus.CANCELLED) {
+                item {
+                    OrderLiveMapSectionCard(
+                        order = order,
+                        pickupZoneId = pickupZoneId,
+                        dropoffZoneId = dropoffZoneId,
+                        lang = lang,
+                        strings = strings
+                    )
                 }
             }
 
@@ -593,6 +720,16 @@ fun OrderTrackingScreen(
                         }
                     }
                 }
+            }
+
+            // Live Order Status Notification Log
+            item {
+                OrderStatusAlertsLogCard(
+                    order = order,
+                    alerts = orderAlerts,
+                    lang = lang,
+                    strings = strings
+                )
             }
 
             // Order & Delivery Details Card

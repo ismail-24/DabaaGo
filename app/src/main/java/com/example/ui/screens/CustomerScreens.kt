@@ -1936,7 +1936,12 @@ fun CustomerOrdersScreen(
     onRateOrder: (String, Int) -> Unit,
     onCancelOrder: ((String) -> Unit)? = null,
     onOpenOrderHistory: (() -> Unit)? = null,
-    onReorder: ((DeliveryOrder) -> Unit)? = null
+    onReorder: ((DeliveryOrder) -> Unit)? = null,
+    merchants: List<Merchant> = emptyList(),
+    statusAlerts: List<com.example.notifications.OrderStatusAlert> = emptyList(),
+    notificationsEnabled: Boolean = true,
+    onToggleNotifications: (Boolean) -> Unit = {},
+    onSendTestNotification: ((DeliveryOrder) -> Unit)? = null
 ) {
     val trackedOrder = remember(orders, trackedOrderId) {
         trackedOrderId?.let { id -> orders.firstOrNull { it.id == id } }
@@ -1951,7 +1956,12 @@ fun CustomerOrdersScreen(
             onLanguageChange = onLanguageChange,
             onRateOrder = onRateOrder,
             onCancelOrder = onCancelOrder,
-            onReorder = onReorder?.let { handler -> { handler(trackedOrder) } }
+            onReorder = onReorder?.let { handler -> { handler(trackedOrder) } },
+            merchants = merchants,
+            statusAlerts = statusAlerts,
+            notificationsEnabled = notificationsEnabled,
+            onToggleNotifications = onToggleNotifications,
+            onSendTestNotification = onSendTestNotification
         )
         return
     }

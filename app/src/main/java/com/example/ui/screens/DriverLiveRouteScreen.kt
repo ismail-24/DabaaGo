@@ -756,7 +756,7 @@ fun DriverLiveRouteScreen(
 }
 
 @Composable
-private fun DabaaInteractiveStreetMapCard(
+internal fun DabaaInteractiveStreetMapCard(
     lang: AppLanguage,
     strings: DabaaStrings,
     activeOrder: DeliveryOrder?,

@@ -110,18 +110,38 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
+import android.content.Intent
+import com.example.notifications.OrderStatusNotifier
+
 class MainActivity : ComponentActivity() {
+    private var pendingTrackedOrderId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingTrackedOrderId.value = intent?.getStringExtra(OrderStatusNotifier.EXTRA_TRACKED_ORDER_ID)
         enableEdgeToEdge()
         setContent {
-            DabaaGoApp()
+            DabaaGoApp(
+                initialTrackedOrderId = pendingTrackedOrderId.value,
+                onTrackedOrderConsumed = { pendingTrackedOrderId.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(OrderStatusNotifier.EXTRA_TRACKED_ORDER_ID)?.let { orderId ->
+            pendingTrackedOrderId.value = orderId
         }
     }
 }
 
 @Composable
-fun DabaaGoApp() {
+fun DabaaGoApp(
+    initialTrackedOrderId: String? = null,
+    onTrackedOrderConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val onboardingPrefs = remember(context) { OnboardingPreferences(context.applicationContext) }
@@ -144,7 +164,9 @@ fun DabaaGoApp() {
             onboardingPrefs = onboardingPrefs,
             onboardingState = onboardingState,
             isDarkTheme = isDark,
-            onToggleTheme = onToggleTheme
+            onToggleTheme = onToggleTheme,
+            initialTrackedOrderId = initialTrackedOrderId,
+            onTrackedOrderConsumed = onTrackedOrderConsumed
         )
     }
 }
@@ -154,7 +176,9 @@ fun AppNavigation(
     onboardingPrefs: OnboardingPreferences,
     onboardingState: OnboardingState,
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    initialTrackedOrderId: String? = null,
+    onTrackedOrderConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -361,6 +385,12 @@ fun AppNavigation(
                     viewModel = viewModel,
                     accountRole = selectedAccountType,
                     isDarkTheme = isDarkTheme,
+                    notificationsEnabled = onboardingState.orderNotificationsEnabled,
+                    initialTrackedOrderId = initialTrackedOrderId,
+                    onTrackedOrderConsumed = onTrackedOrderConsumed,
+                    onToggleNotifications = { enabled ->
+                        scope.launch { onboardingPrefs.setOrderNotificationsEnabled(enabled) }
+                    },
                     onToggleTheme = onToggleTheme,
                     onSyncLanguage = { lang ->
                         scope.launch { onboardingPrefs.setLanguage(lang) }
@@ -384,11 +414,16 @@ fun DabaaMainShell(
     viewModel: DabaaViewModel,
     accountRole: WorkspaceRole,
     isDarkTheme: Boolean,
+    notificationsEnabled: Boolean,
+    initialTrackedOrderId: String? = null,
+    onTrackedOrderConsumed: () -> Unit = {},
+    onToggleNotifications: (Boolean) -> Unit,
     onToggleTheme: () -> Unit,
     onSyncLanguage: (AppLanguage) -> Unit,
     onSwitchAccountType: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     val state by viewModel.marketplaceState.collectAsStateWithLifecycle()
     val lang by viewModel.selectedLanguage.collectAsStateWithLifecycle()
     val selectedZoneId by viewModel.selectedZoneId.collectAsStateWithLifecycle()
@@ -399,6 +434,8 @@ fun DabaaMainShell(
     val selectedBatchRunId by viewModel.selectedBatchRunId.collectAsStateWithLifecycle()
     val isCartOpen by viewModel.isCartOpen.collectAsStateWithLifecycle()
     val trackedOrderId by viewModel.trackedOrderId.collectAsStateWithLifecycle()
+    val statusAlerts by viewModel.statusAlerts.collectAsStateWithLifecycle()
+    val latestStatusAlert by viewModel.latestStatusAlert.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isUsingOfflineOrdersCache by viewModel.isUsingOfflineOrdersCache.collectAsStateWithLifecycle()
@@ -409,12 +446,30 @@ fun DabaaMainShell(
     var activeTab by remember(accountRole) { mutableIntStateOf(0) }
     var showLangMenu by remember { mutableStateOf(false) }
 
+    LaunchedEffect(initialTrackedOrderId, accountRole) {
+        if (!initialTrackedOrderId.isNullOrBlank() && accountRole == WorkspaceRole.CUSTOMER) {
+            activeTab = 1
+            viewModel.closeCart()
+            viewModel.openOrderTracking(initialTrackedOrderId)
+            onTrackedOrderConsumed()
+        }
+    }
+
     LaunchedEffect(accountRole) {
         viewModel.setRole(accountRole)
         if (accountRole != WorkspaceRole.CUSTOMER) {
             viewModel.closeCart()
             viewModel.closeOrderTracking()
         }
+    }
+
+    LaunchedEffect(latestStatusAlert) {
+        val alert = latestStatusAlert ?: return@LaunchedEffect
+        if (notificationsEnabled) {
+            OrderStatusNotifier.showStatusNotification(context, alert, strings)
+            snackbarHostState.showSnackbar("${alert.title} — ${alert.message}")
+        }
+        viewModel.consumeLatestStatusAlert()
     }
 
     LaunchedEffect(uiMessage) {
@@ -745,6 +800,13 @@ fun DabaaMainShell(
                                                             reorderedToast = strings.reorderSuccessMsg,
                                                             onOpenedCart = { viewModel.closeOrderTracking() }
                                                         )
+                                                    },
+                                                    merchants = snapshot.merchants,
+                                                    statusAlerts = statusAlerts,
+                                                    notificationsEnabled = notificationsEnabled,
+                                                    onToggleNotifications = onToggleNotifications,
+                                                    onSendTestNotification = { order ->
+                                                        viewModel.emitTestStatusAlert(order)
                                                     }
                                                 )
                                             } else if (activeTab == 2) {
@@ -774,6 +836,13 @@ fun DabaaMainShell(
                                                     onBrowseStores = {
                                                         viewModel.closeOrderTracking()
                                                         activeTab = 0
+                                                    },
+                                                    merchants = snapshot.merchants,
+                                                    statusAlerts = statusAlerts,
+                                                    notificationsEnabled = notificationsEnabled,
+                                                    onToggleNotifications = onToggleNotifications,
+                                                    onSendTestNotification = { order ->
+                                                        viewModel.emitTestStatusAlert(order)
                                                     }
                                                 )
                                             } else {

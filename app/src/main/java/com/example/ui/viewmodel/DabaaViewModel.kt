@@ -23,6 +23,9 @@ import com.example.model.StoreReview
 import com.example.model.UiState
 import com.example.model.UserProfile
 import com.example.model.WorkspaceRole
+import com.example.notifications.OrderStatusAlert
+import com.example.notifications.OrderStatusNotifier
+import com.example.ui.i18n.stringsFor
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -99,7 +102,15 @@ class DabaaViewModel(
 
     private val _cachedRecentOrders = MutableStateFlow<List<DeliveryOrder>>(emptyList())
 
+    private val _statusAlerts = MutableStateFlow<List<OrderStatusAlert>>(emptyList())
+    val statusAlerts: StateFlow<List<OrderStatusAlert>> = _statusAlerts.asStateFlow()
+
+    private val _latestStatusAlert = MutableStateFlow<OrderStatusAlert?>(null)
+    val latestStatusAlert: StateFlow<OrderStatusAlert?> = _latestStatusAlert.asStateFlow()
+
     private var syncedProfilePrefs = false
+    private var hasSeededOrderStatuses = false
+    private var lastKnownStatuses: Map<String, OrderStatus> = emptyMap()
 
     private val resilientOrdersFlow: Flow<List<DeliveryOrder>> =
         repository.observeOrders(currentUserId)
@@ -107,6 +118,7 @@ class DabaaViewModel(
                 _isUsingOfflineOrdersCache.value = false
                 _cachedRecentOrders.value = liveOrders
                 localStorage?.saveRecentOrders(currentUserId, liveOrders)
+                detectOrderStatusTransitions(liveOrders)
             }
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
@@ -250,6 +262,79 @@ class DabaaViewModel(
 
     fun clearMessage() {
         _uiMessage.value = null
+    }
+
+    fun consumeLatestStatusAlert() {
+        _latestStatusAlert.value = null
+    }
+
+    fun emitTestStatusAlert(order: DeliveryOrder) {
+        val lang = _selectedLanguage.value
+        val strings = stringsFor(lang)
+        val st = order.statusEnum()
+        val (title, body) = OrderStatusNotifier.buildStatusMessage(
+            status = st,
+            merchantName = order.merchantName,
+            zoneName = order.zoneName,
+            lang = lang,
+            strings = strings
+        )
+        val alert = OrderStatusAlert(
+            id = "${order.id}_test_${System.currentTimeMillis()}",
+            orderId = order.id,
+            merchantName = order.merchantName,
+            zoneName = order.zoneName,
+            status = st,
+            title = title,
+            message = body,
+            timestampMillis = System.currentTimeMillis()
+        )
+        _statusAlerts.value = (listOf(alert) + _statusAlerts.value).take(40)
+        _latestStatusAlert.value = alert
+    }
+
+    private fun detectOrderStatusTransitions(liveOrders: List<DeliveryOrder>) {
+        val currentMap = liveOrders.associate { it.id to it.statusEnum() }
+        if (!hasSeededOrderStatuses) {
+            lastKnownStatuses = currentMap
+            hasSeededOrderStatuses = true
+            return
+        }
+        val lang = _selectedLanguage.value
+        val strings = stringsFor(lang)
+        val now = System.currentTimeMillis()
+        val newAlerts = mutableListOf<OrderStatusAlert>()
+
+        for (order in liveOrders) {
+            val newStatus = order.statusEnum()
+            val prevStatus = lastKnownStatuses[order.id]
+            if (prevStatus != null && prevStatus != newStatus) {
+                val (title, body) = OrderStatusNotifier.buildStatusMessage(
+                    status = newStatus,
+                    merchantName = order.merchantName,
+                    zoneName = order.zoneName,
+                    lang = lang,
+                    strings = strings
+                )
+                newAlerts.add(
+                    OrderStatusAlert(
+                        id = "${order.id}_${newStatus.name}_$now",
+                        orderId = order.id,
+                        merchantName = order.merchantName,
+                        zoneName = order.zoneName,
+                        status = newStatus,
+                        title = title,
+                        message = body,
+                        timestampMillis = now
+                    )
+                )
+            }
+        }
+        lastKnownStatuses = currentMap
+        if (newAlerts.isNotEmpty()) {
+            _statusAlerts.value = (newAlerts + _statusAlerts.value).take(40)
+            _latestStatusAlert.value = newAlerts.first()
+        }
     }
 
     fun setLanguage(lang: AppLanguage) {

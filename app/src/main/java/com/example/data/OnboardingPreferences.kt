@@ -35,7 +35,8 @@ data class OnboardingState(
     val selectedAccountType: WorkspaceRole? = null,
     val defaultZoneId: String = "dabaa_center",
     val customDisplayName: String = "",
-    val hasPendingSetup: Boolean = false
+    val hasPendingSetup: Boolean = false,
+    val orderNotificationsEnabled: Boolean = true
 )
 
 class OnboardingPreferences(private val context: Context) {
@@ -48,6 +49,7 @@ class OnboardingPreferences(private val context: Context) {
         val DEFAULT_ZONE_ID = stringPreferencesKey("default_zone_id")
         val CUSTOM_DISPLAY_NAME = stringPreferencesKey("custom_display_name")
         val HAS_PENDING_SETUP = booleanPreferencesKey("has_pending_setup")
+        val ORDER_NOTIFICATIONS_ENABLED = booleanPreferencesKey("order_notifications_enabled")
     }
 
     val stateFlow: Flow<OnboardingState> = context.dabaaDataStore.data.map { prefs ->
@@ -65,7 +67,8 @@ class OnboardingPreferences(private val context: Context) {
             selectedAccountType = parsedRole,
             defaultZoneId = prefs[Keys.DEFAULT_ZONE_ID] ?: "dabaa_center",
             customDisplayName = prefs[Keys.CUSTOM_DISPLAY_NAME] ?: "",
-            hasPendingSetup = prefs[Keys.HAS_PENDING_SETUP] ?: false
+            hasPendingSetup = prefs[Keys.HAS_PENDING_SETUP] ?: false,
+            orderNotificationsEnabled = prefs[Keys.ORDER_NOTIFICATIONS_ENABLED] ?: true
         )
     }
 
@@ -117,6 +120,12 @@ class OnboardingPreferences(private val context: Context) {
         context.dabaaDataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
             prefs[Keys.PREFERRED_LANGUAGE] = language.name
+        }
+    }
+
+    suspend fun setOrderNotificationsEnabled(enabled: Boolean) {
+        context.dabaaDataStore.edit { prefs ->
+            prefs[Keys.ORDER_NOTIFICATIONS_ENABLED] = enabled
         }
     }
 }

@@ -323,6 +323,22 @@ interface DabaaStrings {
     val cartSelectBatchTripTitle: String
     val cartDirectDeliveryOption: String
     val cartBatchSavingsLabel: String
+    val trackingNotifChannelName: String
+    val trackingNotifChannelDesc: String
+    val notifBodyAccepted: String
+    val trackingNotifCardTitle: String
+    val trackingNotifEnabledDesc: String
+    val trackingNotifPausedDesc: String
+    val trackingNotifPermissionTitle: String
+    val trackingNotifPermissionDesc: String
+    val trackingEnableNotifBtn: String
+    val trackingNotifTestBtn: String
+    val trackingNotifTestSentMsg: String
+    val trackingNotifLogTitle: String
+    val trackingNotifEmptyLog: String
+    val trackingMapSectionTitle: String
+    val trackingZoneAccessLabel: String
+    val trackingBatchRunBadge: String
 
     fun roleLabel(role: WorkspaceRole): String = when (role) {
         WorkspaceRole.CUSTOMER -> roleCustomerTitle
@@ -799,6 +815,22 @@ private object ArDabaaStrings : DabaaStrings {
     override val cartSelectBatchTripTitle = "اختر رحلة فتح الله المجمعة أو التوصيل المباشر"
     override val cartDirectDeliveryOption = "توصيل مباشر"
     override val cartBatchSavingsLabel = "توفير الرحلة المجمعة"
+    override val trackingNotifChannelName = "تحديثات الطلبات الحية"
+    override val trackingNotifChannelDesc = "إشعارات فورية بتغير حالة التوصيل في الضبعة والمدينة السكنية الجديدة"
+    override val notifBodyAccepted = "تم تأكيد طلبك من المتجر وجاري البدء في التجهيز."
+    override val trackingNotifCardTitle = "إشعارات حالة الطلب الحية"
+    override val trackingNotifEnabledDesc = "يتم إشعارك فوراً عند تغير حالة الطلب داخل الضبعة والمدينة السكنية الجديدة"
+    override val trackingNotifPausedDesc = "إشعارات الحالة متوقفة حالياً — فعّلها لتنبيهك لحظياً"
+    override val trackingNotifPermissionTitle = "فعّل إشعارات الجهاز"
+    override val trackingNotifPermissionDesc = "اسمح بالإشعارات ليصلك تنبيه فوري عند قبول الطلب أو انطلاق المندوب"
+    override val trackingEnableNotifBtn = "تفعيل الإشعارات"
+    override val trackingNotifTestBtn = "إرسال تنبيه تجريبي"
+    override val trackingNotifTestSentMsg = "تم إرسال إشعار بحالة الطلب الحالية"
+    override val trackingNotifLogTitle = "سجل إشعارات وتحديثات الطلب"
+    override val trackingNotifEmptyLog = "تظهر هنا تنبيهات تغير الحالة فور تحديث المتجر أو المندوب"
+    override val trackingMapSectionTitle = "خريطة التوصيل الحية (الضبعة والمدينة السكنية)"
+    override val trackingZoneAccessLabel = "ملاحظات الوصول"
+    override val trackingBatchRunBadge = "رحلة فتح الله المجمعة"
 }
 
 @Immutable
@@ -1116,6 +1148,22 @@ private object EnDabaaStrings : DabaaStrings {
     override val cartSelectBatchTripTitle = "Choose Fathalla Batch Trip or Direct Delivery"
     override val cartDirectDeliveryOption = "Direct Delivery"
     override val cartBatchSavingsLabel = "Batch Trip Savings"
+    override val trackingNotifChannelName = "Live Order Updates"
+    override val trackingNotifChannelDesc = "Instant alerts when your delivery status changes in El Dabaa & New Residential City"
+    override val notifBodyAccepted = "The store confirmed your order and is getting started."
+    override val trackingNotifCardTitle = "Live Status Notifications"
+    override val trackingNotifEnabledDesc = "You'll be alerted instantly as your order moves across El Dabaa & New Residential City"
+    override val trackingNotifPausedDesc = "Status alerts are paused — turn them on for real-time updates"
+    override val trackingNotifPermissionTitle = "Enable Device Notifications"
+    override val trackingNotifPermissionDesc = "Allow notifications for instant alerts when your order is accepted or out for delivery"
+    override val trackingEnableNotifBtn = "Enable Alerts"
+    override val trackingNotifTestBtn = "Test Status Alert"
+    override val trackingNotifTestSentMsg = "Sent a status notification for your current order"
+    override val trackingNotifLogTitle = "Order Status Notification Log"
+    override val trackingNotifEmptyLog = "Status-change alerts will appear here as soon as the store or courier updates your order"
+    override val trackingMapSectionTitle = "Live Delivery Map (El Dabaa & New City)"
+    override val trackingZoneAccessLabel = "Access Note"
+    override val trackingBatchRunBadge = "Fathalla Batch Trip"
 }
 
 @Immutable
@@ -1433,4 +1481,20 @@ private object RuDabaaStrings : DabaaStrings {
     override val cartSelectBatchTripTitle = "Выберите сборный рейс Fathalla или прямую доставку"
     override val cartDirectDeliveryOption = "Прямая доставка"
     override val cartBatchSavingsLabel = "Экономия на рейсе"
+    override val trackingNotifChannelName = "Обновления заказов"
+    override val trackingNotifChannelDesc = "Мгновенные уведомления о статусе доставки в Эль-Дабаа и Новом городе"
+    override val notifBodyAccepted = "Магазин подтвердил ваш заказ и начинает сборку."
+    override val trackingNotifCardTitle = "Уведомления о статусе заказа"
+    override val trackingNotifEnabledDesc = "Вы мгновенно получите сигнал при смене статуса в Эль-Дабаа и Новом городе"
+    override val trackingNotifPausedDesc = "Уведомления приостановлены — включите их для обновлений в реальном времени"
+    override val trackingNotifPermissionTitle = "Включите уведомления"
+    override val trackingNotifPermissionDesc = "Разрешите уведомления, чтобы сразу узнавать о готовности и выезде курьера"
+    override val trackingEnableNotifBtn = "Включить"
+    override val trackingNotifTestBtn = "Проверить уведомление"
+    override val trackingNotifTestSentMsg = "Отправлено тестовое уведомление о текущем статусе"
+    override val trackingNotifLogTitle = "Журнал уведомлений по заказу"
+    override val trackingNotifEmptyLog = "Здесь будут появляться оповещения при каждом изменении статуса"
+    override val trackingMapSectionTitle = "Живая карта доставки (Эль-Дабаа)"
+    override val trackingZoneAccessLabel = "Заметка о проезде"
+    override val trackingBatchRunBadge = "Сборный рейс Fathalla"
 }

@@ -92,7 +92,12 @@ fun OrderHistoryScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onRateOrder: (String, Int) -> Unit,
     onReorder: (DeliveryOrder) -> Unit,
-    onBrowseStores: () -> Unit
+    onBrowseStores: () -> Unit,
+    merchants: List<com.example.model.Merchant> = emptyList(),
+    statusAlerts: List<com.example.notifications.OrderStatusAlert> = emptyList(),
+    notificationsEnabled: Boolean = true,
+    onToggleNotifications: (Boolean) -> Unit = {},
+    onSendTestNotification: ((DeliveryOrder) -> Unit)? = null
 ) {
     val trackedOrder = remember(orders, trackedOrderId) {
         trackedOrderId?.let { id -> orders.firstOrNull { it.id == id } }
@@ -106,7 +111,12 @@ fun OrderHistoryScreen(
             onBack = onCloseTracking,
             onLanguageChange = onLanguageChange,
             onRateOrder = onRateOrder,
-            onReorder = { onReorder(trackedOrder) }
+            onReorder = { onReorder(trackedOrder) },
+            merchants = merchants,
+            statusAlerts = statusAlerts,
+            notificationsEnabled = notificationsEnabled,
+            onToggleNotifications = onToggleNotifications,
+            onSendTestNotification = onSendTestNotification
         )
         return
     }
